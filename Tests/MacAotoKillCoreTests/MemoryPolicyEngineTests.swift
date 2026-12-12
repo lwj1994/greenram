@@ -5,13 +5,16 @@ final class MemoryPolicyEngineTests: XCTestCase {
     private final class TerminatorSpy: AppTerminating {
         private(set) var quitApps: [AppRuntimeState] = []
         private(set) var forceQuitApps: [AppRuntimeState] = []
+        var shouldSucceed = true
 
-        func requestQuit(_ app: AppRuntimeState, forceIfNeeded: Bool) {
+        func requestQuit(_ app: AppRuntimeState, forceIfNeeded: Bool) -> Bool {
             quitApps.append(app)
+            return shouldSucceed
         }
 
-        func forceQuit(_ app: AppRuntimeState) {
+        func forceQuit(_ app: AppRuntimeState) -> Bool {
             forceQuitApps.append(app)
+            return shouldSucceed
         }
     }
 
@@ -386,18 +389,130 @@ final class MemoryPolicyEngineTests: XCTestCase {
         XCTAssertEqual(engine.cleanupStatus(own, now: now), .protected)
     }
 
+    func testDecisionExplainsAutoQuitEligibility() {
+        let now = Date()
+        let engine = makeEngine(autoQuitBundleIDs: ["test.auto-quit"])
+        let app = makeApp(bundleID: "test.auto-quit", name: "Auto Quit", lastBackgroundAt: now.addingTimeInterval(-31 * 60))
+
+        let decision = engine.decision(for: app, now: now)
+
+        XCTAssertTrue(decision.isEligible)
+        XCTAssertEqual(decision.ruleGroup, .autoQuit)
+        XCTAssertEqual(decision.trigger, .autoQuitRule)
+        XCTAssertNil(decision.exclusion)
+        XCTAssertEqual(decision.status, .cleanable)
+    }
+
+    func testDecisionExplainsBackgroundTimeExclusion() {
+        let now = Date()
+        let engine = makeEngine(autoQuitBundleIDs: ["test.recent"])
+        let app = makeApp(bundleID: "test.recent", name: "Recent", lastBackgroundAt: now.addingTimeInterval(-10 * 60))
+
+        let decision = engine.decision(for: app, now: now)
+
+        XCTAssertFalse(decision.isEligible)
+        XCTAssertEqual(decision.exclusion, .backgroundTime(required: 30 * 60, actual: 10 * 60))
+        XCTAssertEqual(decision.status, .waiting)
+    }
+
+    func testDecisionReportsMemoryGateNotReachedForOrdinaryApp() {
+        let now = Date()
+        let engine = makeEngine()
+        let app = makeApp(bundleID: "test.ordinary", name: "Ordinary", lastBackgroundAt: now.addingTimeInterval(-31 * 60))
+
+        let decision = engine.decision(for: app, now: now)
+
+        XCTAssertEqual(decision.ruleGroup, .ordinary)
+        XCTAssertEqual(decision.exclusion, .memoryGateNotReached)
+    }
+
+    func testCriticalMemoryPressureOpensOrdinaryAppGate() {
+        let now = Date()
+        let engine = makeEngine(isMemoryPressureCritical: true)
+        let app = makeApp(bundleID: "test.ordinary", name: "Ordinary", lastBackgroundAt: now.addingTimeInterval(-31 * 60))
+
+        let decision = engine.decision(for: app, now: now)
+
+        XCTAssertTrue(decision.isEligible)
+        XCTAssertEqual(decision.trigger, .memoryPressure)
+    }
+
+    func testDecisionPrefersAppMemoryTriggerWhenBothMemoryGatesAreReached() {
+        let now = Date()
+        let limit = UInt64(1_024 * 1024 * 1024)
+        let engine = makeEngine(
+            memoryLimitsByBundleID: ["test.large": limit],
+            isMemoryLimitExceeded: true,
+            isMemoryPressureCritical: true
+        )
+        let app = makeApp(
+            bundleID: "test.large",
+            name: "Large",
+            lastBackgroundAt: now.addingTimeInterval(-31 * 60),
+            memoryBytes: limit + 1
+        )
+
+        XCTAssertEqual(engine.decision(for: app, now: now).trigger, .appMemory(limitBytes: limit))
+    }
+
+    func testFailedQuitRequestRetriesWithExponentialBackoff() {
+        let now = Date()
+        let terminator = TerminatorSpy()
+        terminator.shouldSucceed = false
+        let engine = MemoryPolicyEngine(
+            configuration: MemoryPolicyConfiguration(autoQuitBundleIDs: ["test.retry"]),
+            terminator: terminator,
+            logger: LoggerSpy()
+        )
+        let app = makeApp(pid: 1_000, bundleID: "test.retry", name: "Retry", lastBackgroundAt: now.addingTimeInterval(-31 * 60))
+
+        engine.handleAutomaticRelease(states: [app], now: now)
+        // 第一次失败后 60 秒内不重试，60 秒后重试。
+        engine.handleAutomaticRelease(states: [app], now: now.addingTimeInterval(30))
+        XCTAssertEqual(terminator.forceQuitApps.count, 1)
+        engine.handleAutomaticRelease(states: [app], now: now.addingTimeInterval(61))
+        XCTAssertEqual(terminator.forceQuitApps.count, 2)
+        // 第二次失败退避翻倍到 120 秒。
+        engine.handleAutomaticRelease(states: [app], now: now.addingTimeInterval(61 + 61))
+        XCTAssertEqual(terminator.forceQuitApps.count, 2)
+        engine.handleAutomaticRelease(states: [app], now: now.addingTimeInterval(61 + 121))
+        XCTAssertEqual(terminator.forceQuitApps.count, 3)
+    }
+
+    func testSuccessfulQuitAfterFailuresStartsFullCooldown() {
+        let now = Date()
+        let terminator = TerminatorSpy()
+        terminator.shouldSucceed = false
+        let engine = MemoryPolicyEngine(
+            configuration: MemoryPolicyConfiguration(autoQuitBundleIDs: ["test.retry"]),
+            terminator: terminator,
+            logger: LoggerSpy()
+        )
+        let app = makeApp(pid: 1_000, bundleID: "test.retry", name: "Retry", lastBackgroundAt: now.addingTimeInterval(-31 * 60))
+
+        engine.handleAutomaticRelease(states: [app], now: now)
+        terminator.shouldSucceed = true
+        engine.handleAutomaticRelease(states: [app], now: now.addingTimeInterval(61))
+        XCTAssertEqual(terminator.forceQuitApps.count, 2)
+        // 成功后回到 10 分钟冷却，不再按失败退避重试。
+        engine.handleAutomaticRelease(states: [app], now: now.addingTimeInterval(61 + 121))
+        XCTAssertEqual(terminator.forceQuitApps.count, 2)
+    }
+
     private func makeEngine(
         autoQuitBundleIDs: Set<String> = [],
         customBackgroundDurations: [String: TimeInterval] = [:],
         memoryLimitsByBundleID: [String: UInt64] = [:],
-        isMemoryLimitExceeded: Bool = false
+        isMemoryLimitExceeded: Bool = false,
+        isMemoryPressureCritical: Bool = false
     ) -> MemoryPolicyEngine {
         MemoryPolicyEngine(
             configuration: MemoryPolicyConfiguration(
                 minimumBackgroundDurationsByBundleID: customBackgroundDurations,
                 autoQuitBundleIDs: autoQuitBundleIDs,
                 memoryLimitsByBundleID: memoryLimitsByBundleID,
-                isMemoryLimitExceeded: isMemoryLimitExceeded
+                isMemoryLimitExceeded: isMemoryLimitExceeded,
+                isMemoryPressureCritical: isMemoryPressureCritical
             ),
             terminator: TerminatorSpy(),
             logger: LoggerSpy()

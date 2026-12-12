@@ -281,7 +281,21 @@ private struct AppRow: View {
                 )
             )
         }
-        if let limit = app.memoryLimitBytes {
+        if app.status == .cleanable, let trigger = app.cleanupTrigger {
+            switch trigger {
+            case .autoQuitRule:
+                break // 行首已有 Auto-Quit 徽标
+            case .appMemory(let limit):
+                parts.append(localizer.t("cleanup.trigger.appMemory", ByteFormatter.memory(limit)))
+            case .memoryPressure:
+                parts.append(localizer.t(
+                    "event.systemPressure",
+                    MemoryPressureLevel.critical.localizedName(localizer)
+                ))
+            case .systemMemory:
+                parts.append(localizer.t("cleanup.trigger.systemMemory"))
+            }
+        } else if let limit = app.memoryLimitBytes {
             parts.append(localizer.t("apps.memoryLimit", ByteFormatter.memory(limit)))
         }
         if app.childProcessCount > 0 {

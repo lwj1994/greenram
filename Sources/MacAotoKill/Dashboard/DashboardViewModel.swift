@@ -26,6 +26,8 @@ struct DashboardApp: Identifiable, Equatable {
     let backgroundDuration: TimeInterval
     let backgroundThreshold: TimeInterval
     let status: AppCleanupStatus
+    /// 符合清理条件时的触发原因，用于在列表里解释为什么可清理。
+    let cleanupTrigger: CleanupTrigger?
     let isAutoQuit: Bool
     let isWhitelisted: Bool
     let memoryLimitBytes: UInt64?

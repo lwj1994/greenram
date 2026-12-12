@@ -1615,6 +1615,22 @@ public struct Localizer: Equatable {
             .de: "Limit %@",
             .fr: "Limite %@"
         ],
+        "cleanup.trigger.systemMemory": [
+            .en: "System memory over limit",
+            .zhHans: "系统内存超限",
+            .zhHant: "系統記憶體超限",
+            .ja: "システムメモリ上限超過",
+            .de: "Systemarbeitsspeicher über Limit",
+            .fr: "Mémoire système au-delà de la limite"
+        ],
+        "cleanup.trigger.appMemory": [
+            .en: "Over its %@ limit",
+            .zhHans: "超过自身上限 %@",
+            .zhHant: "超過自身上限 %@",
+            .ja: "自身の上限 %@ を超過",
+            .de: "Über eigenem Limit %@",
+            .fr: "Au-delà de sa limite %@"
+        ],
         "apps.childProcesses": [
             .en: "%d child processes · %@ in total",
             .zhHans: "%d 个子进程 · 合计 %@",

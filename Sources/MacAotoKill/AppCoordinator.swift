@@ -9,6 +9,8 @@ import UniformTypeIdentifiers
 final class AppCoordinator: NSObject, DashboardActions {
     private let whitelistStore = WhitelistStore()
     private let foregroundTracker = ForegroundTracker()
+    private let memoryPressureWatcher = MemoryPressureWatcher()
+    private var memoryPressureLevel: MemoryPressureLevel = .normal
     private let settingsStore = SettingsStore()
     private let eventLog = EventLog()
     private var statusItemController: StatusItemController?
@@ -116,6 +118,21 @@ final class AppCoordinator: NSObject, DashboardActions {
         Localizer(languageCode: settingsStore.languageCode)
     }
 
+    /// 系统级内存 gate：RAM / Swap 阈值超限，或 macOS 内存压力 critical。
+    /// warning 不开 gate，避免架空用户配置的阈值。
+    private var isSystemMemoryGateExceeded: Bool {
+        thresholdEvaluation.isExceeded || memoryPressureLevel == .critical
+    }
+
+    private func handleMemoryPressure(_ level: MemoryPressureLevel) {
+        guard level != memoryPressureLevel else { return }
+        memoryPressureLevel = level
+        eventLog.append(localizer.t("event.memoryPressureChanged", level.localizedName(localizer)))
+        // critical 时立即按 gate 评估一轮；60 秒自动清理冷却仍在
+        // releaseAutomaticallyIfNeeded 里生效，不会绕过每轮上限。
+        refreshSnapshot(performAutomaticRelease: level == .critical)
+    }
+
     private var isDashboardVisible: Bool {
         (statusItemController?.isPopoverShown ?? false) || (mainWindowController?.isVisibleOnScreen ?? false)
     }
@@ -129,6 +146,12 @@ final class AppCoordinator: NSObject, DashboardActions {
         )
         observeFrontmostApplication()
         foregroundTracker.start()
+        memoryPressureWatcher.onPressure = { [weak self] level in
+            Task { @MainActor [weak self] in
+                self?.handleMemoryPressure(level)
+            }
+        }
+        memoryPressureWatcher.start()
         startEngineTimer()
         refreshSnapshot()
         eventLog.append(localizer.t("event.started"))
@@ -147,6 +170,7 @@ final class AppCoordinator: NSObject, DashboardActions {
         updateCheckTask?.cancel()
         updateCheckTask = nil
         foregroundTracker.stop()
+        memoryPressureWatcher.stop()
         NSWorkspace.shared.notificationCenter.removeObserver(self)
     }
 
@@ -241,7 +265,8 @@ final class AppCoordinator: NSObject, DashboardActions {
         let cleanableChildPIDs = Set(idleGroups.flatMap { $0.entries.map(\.pid) })
 
         let apps = snapshot.map { app in
-            DashboardApp(
+            let decision = memoryPolicyEngine.decision(for: app, now: now)
+            return DashboardApp(
                 pid: app.pid,
                 bundleID: app.bundleID,
                 displayName: app.displayName,
@@ -250,7 +275,8 @@ final class AppCoordinator: NSObject, DashboardActions {
                 childProcessCount: app.descendantProcessCount,
                 backgroundDuration: app.backgroundDuration(now: now),
                 backgroundThreshold: configuration.backgroundDurationThreshold(for: app.bundleID),
-                status: memoryPolicyEngine.cleanupStatus(app, now: now),
+                status: decision.status,
+                cleanupTrigger: decision.trigger,
                 isAutoQuit: configuration.isAutoQuitApp(app.bundleID),
                 isWhitelisted: app.isWhitelisted,
                 memoryLimitBytes: configuration.memoryLimit(for: app.bundleID),
@@ -268,7 +294,7 @@ final class AppCoordinator: NSObject, DashboardActions {
         let thresholdConfiguration = makeThresholdConfiguration()
         dashboard.update { state in
             state.memory = memorySnapshot
-            state.isExceeded = thresholdEvaluation.isExceeded
+            state.isExceeded = isSystemMemoryGateExceeded
             state.ramLimitPercent = thresholdConfiguration.ramLimitPercent
             state.swapLimitEnabled = thresholdConfiguration.swapLimitEnabled
             state.swapLimitBytes = thresholdConfiguration.swapLimitBytes
@@ -293,6 +319,7 @@ final class AppCoordinator: NSObject, DashboardActions {
             autoQuitBundleIDs: settingsStore.autoQuitBundleIDs,
             memoryLimitsByBundleID: settingsStore.memoryLimitsByBundleID,
             isMemoryLimitExceeded: thresholdEvaluation.isExceeded,
+            isMemoryPressureCritical: memoryPressureLevel == .critical,
             maxAppsPerSweep: settingsStore.maxAppsPerSweep,
             forceTerminateImmediately: true
         )
@@ -413,8 +440,8 @@ final class AppCoordinator: NSObject, DashboardActions {
         let candidateCount = memoryPolicyEngine.candidates(for: snapshot).count
         let toolTip = candidateCount > 0
             ? "\(localizer.t("dashboard.candidates")) · \(candidateCount)"
-            : (thresholdEvaluation.isExceeded ? localizer.t("status.exceeded") : localizer.t("status.withinLimits"))
-        statusItemController?.update(isExceeded: thresholdEvaluation.isExceeded, toolTip: toolTip)
+            : (isSystemMemoryGateExceeded ? localizer.t("status.exceeded") : localizer.t("status.withinLimits"))
+        statusItemController?.update(isExceeded: isSystemMemoryGateExceeded, toolTip: toolTip)
     }
 
     // MARK: - 前台 App
