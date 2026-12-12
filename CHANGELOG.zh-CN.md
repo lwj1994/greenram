@@ -6,7 +6,7 @@
 
 ## 尚未发布
 
-- macOS 内存压力 critical 现在与 RAM、Swap、单 App 上限一起作为普通 App 的清理 gate；仅 warning 不开 gate。
+- macOS 内存压力 critical 现在与 RAM、Swap、单 App 上限一起作为普通 App 的清理 gate；仅 warning 不开 gate。 合并的压力事件会与内核当前压力等级对账，恢复正常后 gate 一定关闭。
 - 「全部 App」列表现在会说明 App 为什么可清理：系统内存超限、内存压力 critical，或超过自身内存上限。
 - 退出请求失败后按 60 秒起指数退避重试，不再每轮都重试；10 分钟重复请求冷却只在请求成功后开始。
 - 新增 macOS CI workflow，在 PR 和推送 main 时跑测试与 release 构建。（移植自 @licat233 的 PR #1；正常退出那部分未采纳，清理仍为强制退出。）
