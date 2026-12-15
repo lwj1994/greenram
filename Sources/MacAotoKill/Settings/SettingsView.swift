@@ -116,7 +116,8 @@ struct SettingsView: View {
                 value: minimumBackgroundMinutesBinding,
                 range: (MemoryPolicyDefaults.minimumConfigurableBackgroundDuration / 60)...240,
                 suffix: "min",
-                isExceeded: false
+                isExceeded: false,
+                presets: Self.timeoutPresetMinutes
             )
         }
     }
@@ -473,7 +474,8 @@ struct SettingsView: View {
         value: Binding<Double>,
         range: ClosedRange<Double>,
         suffix: String,
-        isExceeded: Bool
+        isExceeded: Bool,
+        presets: [Double] = []
     ) -> some View {
         HStack(spacing: 10) {
             Text(title)
@@ -494,8 +496,36 @@ struct SettingsView: View {
             Text(suffix)
                 .foregroundStyle(.secondary)
                 .frame(width: 30, alignment: .leading)
+
+            if !presets.isEmpty {
+                presetMenu(value, presets: presets, suffix: suffix)
+            }
         }
         .settingsRowPadding()
+    }
+
+    /// 常用超时，单位分钟。
+    private static let timeoutPresetMinutes: [Double] = [1, 3, 5, 10, 30]
+
+    /// 常用值下拉：点选直接写入，当前值打勾；不在预设里的值仍可手动输入。
+    private func presetMenu(_ value: Binding<Double>, presets: [Double], suffix: String) -> some View {
+        Menu {
+            ForEach(presets, id: \.self) { preset in
+                Toggle(
+                    "\(Int(preset)) \(suffix)",
+                    isOn: Binding(
+                        get: { value.wrappedValue == preset },
+                        set: { if $0 { value.wrappedValue = preset } }
+                    )
+                )
+            }
+        } label: {
+            Image(systemName: "chevron.down")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(localizer.t("settings.timeoutPresets"))
     }
 
     private func hintRow(_ text: String) -> some View {
@@ -606,6 +636,8 @@ struct SettingsView: View {
             Text("min")
                 .foregroundStyle(.secondary)
                 .frame(width: 30, alignment: .leading)
+
+            presetMenu(appIdleTimeBinding(for: item.bundleID), presets: Self.timeoutPresetMinutes, suffix: "min")
 
             removeButton {
                 viewModel.removeIdleTimeBundleID(item.bundleID)

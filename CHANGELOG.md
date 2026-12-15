@@ -9,6 +9,7 @@ All notable GreenRAM release changes are recorded here.
 - Critical macOS memory pressure now opens the ordinary-app cleanup gate alongside the RAM, Swap, and per-app limits; a warning alone does not. Pressure events and every periodic refresh are reconciled with the current kernel pressure level, so a coalesced, late, or missed event cannot keep the gate open after recovery. When only pressure opens the gate, the status badge reads "Memory pressure critical" instead of "Exceeded".
 - The All Apps list now explains why an app is cleanable: system memory over limit, critical memory pressure, or over its own memory limit.
 - The 10-minute duplicate cooldown now starts only after a successful quit request. Failed requests no longer wait the full 10 minutes; they retry with exponential backoff starting at 60 seconds, capped at 10 minutes.
+- Timeout settings (default and per-app) gained a menu of common values: 1, 3, 5, 10, and 30 minutes. The minimum timeout is now 1 minute instead of 3.
 - Added a macOS CI workflow running tests and a release build on pull requests and pushes to main. (Ported from PR #1 by @licat233, with the graceful-quit change left out so cleanup still force quits.)
 
 ## v0.14.2 - 2026-11-04

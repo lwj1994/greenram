@@ -64,7 +64,7 @@ GreenRAM uses three rule groups:
 
 For ordinary apps, the memory gate can be system-level or app-level. System-level means RAM reaches its built-in threshold, the enabled Swap limit is reached, or macOS reports critical memory pressure (a warning alone does not open the gate). App-level means a Bundle ID has its own memory limit and the app's memory reaches it.
 
-Non-frontmost time starts when an app leaves the foreground. The default threshold is 30 minutes. It can be changed in Settings, with a minimum of 3 minutes. Any app can have a custom app timeout; apps without one use the global default.
+Non-frontmost time starts when an app leaves the foreground. The default threshold is 30 minutes. It can be changed in Settings, with a minimum of 1 minute; common timeouts (1, 3, 5, 10, 30 minutes) can be picked from a menu. Any app can have a custom app timeout; apps without one use the global default.
 
 Protected apps cannot be added to Auto-Quit Apps, App Timeouts, or App Memory Limits. Remove an app from the whitelist before adding other rules. Adding an app to the whitelist removes it from Auto-Quit Apps; custom app timeouts and memory limits are preserved but do not affect the app while it is protected.
 

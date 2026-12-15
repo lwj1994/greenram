@@ -823,6 +823,14 @@ public struct Localizer: Equatable {
             .de: "Keine App-Zeitlimits",
             .fr: "Aucun délai par app"
         ],
+        "settings.timeoutPresets": [
+            .en: "Common timeouts",
+            .zhHans: "常用超时",
+            .zhHant: "常用逾時",
+            .ja: "よく使うタイムアウト",
+            .de: "Häufige Zeitlimits",
+            .fr: "Délais courants"
+        ],
         "settings.removeAppIdleTime": [
             .en: "Remove timeout for %@",
             .zhHans: "移除 %@ 的超时时间",
