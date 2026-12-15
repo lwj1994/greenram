@@ -48,10 +48,10 @@ struct MenuBarPanelView: View {
 
     private var header: some View {
         HStack(spacing: 8) {
-            LeafMark(color: state.isExceeded ? Palette.critical : Palette.brand, size: 20)
+            LeafMark(color: state.isSystemMemoryGateOpen ? Palette.critical : Palette.brand, size: 20)
             Text(AppIdentity.name)
                 .font(.system(size: 15, weight: .semibold))
-            MemoryStatusPill(isExceeded: state.isExceeded, localizer: localizer)
+            MemoryStatusPill(isExceeded: state.isExceeded, isMemoryPressureCritical: state.isMemoryPressureCritical, localizer: localizer)
             Spacer()
             PanelIconButton(systemImage: "macwindow", help: localizer.t("panel.openMainWindow")) {
                 viewModel.openMainWindow(page: .overview)

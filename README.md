@@ -40,7 +40,7 @@ Filter and search running apps, expand an app to see its child processes, and wh
 - Welcome guide on first launch explaining the cleanup rules; it can be shown again from Settings.
 - RAM status display and a configurable Swap limit.
 - Auto-Quit Apps quit by non-frontmost time only.
-- Ordinary non-whitelisted apps quit after their non-frontmost timeout plus either a system memory gate or their own app memory limit.
+- Ordinary non-whitelisted apps quit after their non-frontmost timeout plus either a system memory gate, critical macOS memory pressure, or their own app memory limit.
 - Manual "Clean Apps Now" action.
 - Editable whitelist support for apps that should not be quit.
 - Multi-process memory accounting for browsers, Electron apps, Xcode helpers, and similar app trees.
@@ -60,9 +60,9 @@ GreenRAM uses three rule groups:
 
 - Whitelist: if an app is still in the whitelist, it is never quit. Finder, Dock, WindowServer, System Settings, and System Preferences are included by default, but they are only initial entries; every whitelist item can be removed, re-added, or edited in Settings.
 - Auto-Quit Apps: for small utilities you open and leave. They only check non-frontmost time. Once that app's background-time threshold is reached, the app is force quit. RAM and Swap limits do not participate.
-- Ordinary apps: apps outside both the whitelist and the Auto-Quit Apps list. They are force quit only when their non-frontmost time threshold has passed and either system memory is over the configured limit or that app exceeds its own memory limit.
+- Ordinary apps: apps outside both the whitelist and the Auto-Quit Apps list. They are force quit only when their non-frontmost time threshold has passed and either system memory is over the configured limit, macOS reports critical memory pressure, or that app exceeds its own memory limit.
 
-For ordinary apps, the memory gate can be system-level or app-level. System-level means RAM reaches its built-in threshold, or the enabled Swap limit is reached. App-level means a Bundle ID has its own memory limit and the app's memory reaches it.
+For ordinary apps, the memory gate can be system-level or app-level. System-level means RAM reaches its built-in threshold, the enabled Swap limit is reached, or macOS reports critical memory pressure (a warning alone does not open the gate). App-level means a Bundle ID has its own memory limit and the app's memory reaches it.
 
 Non-frontmost time starts when an app leaves the foreground. The default threshold is 30 minutes. It can be changed in Settings, with a minimum of 3 minutes. Any app can have a custom app timeout; apps without one use the global default.
 
@@ -74,7 +74,7 @@ App type, Bundle ID keywords, and app-name keywords do not decide whether an app
 
 When multiple apps are cleanable, GreenRAM handles the apps that have stayed in the background longest first. Per-app memory is also used as a tie-breaker and for display.
 
-Each automatic sweep force quits at most 3 cleanable apps by default. Automatic sweeps have a 60-second cooldown, and the same Bundle ID is not requested again for 10 minutes. Manual "Clean Apps Now" uses the same cleanable-app criteria.
+Each automatic sweep force quits at most 3 cleanable apps by default. Automatic sweeps have a 60-second cooldown, and the same Bundle ID is not requested again for 10 minutes after a successful request; failed requests retry with exponential backoff starting at 60 seconds. Manual "Clean Apps Now" uses the same cleanable-app criteria.
 
 ## Idle Child Process Cleanup
 

@@ -23,9 +23,8 @@ final class TopMemoryReaderTests: XCTestCase {
         1      28M+
         """
 
-        XCTAssertEqual(
-            TopMemoryReader.parseTopOutput(output),
-            [68469: 55 * 1024 * 1024 * 1024, 1: 28 * 1024 * 1024]
-        )
+        // 显式标注类型：较老的 Swift 推断不出乘法字面量是 UInt64。
+        let expected: [pid_t: UInt64] = [68469: 55 * 1024 * 1024 * 1024, 1: 28 * 1024 * 1024]
+        XCTAssertEqual(TopMemoryReader.parseTopOutput(output), expected)
     }
 }

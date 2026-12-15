@@ -199,6 +199,14 @@ public struct Localizer: Equatable {
             .de: "Im Limit",
             .fr: "Dans la limite"
         ],
+        "status.memoryPressureCritical": [
+            .en: "Memory pressure critical",
+            .zhHans: "内存压力严重",
+            .zhHant: "記憶體壓力嚴重",
+            .ja: "メモリ圧力が危険",
+            .de: "Speicherdruck kritisch",
+            .fr: "Pression mémoire critique"
+        ],
         "menu.autoRelease": [
             .en: "Auto Clean Idle Background Apps",
             .zhHans: "自动清理超时后台 App",
@@ -1614,6 +1622,22 @@ public struct Localizer: Equatable {
             .ja: "上限 %@",
             .de: "Limit %@",
             .fr: "Limite %@"
+        ],
+        "cleanup.trigger.systemMemory": [
+            .en: "System memory over limit",
+            .zhHans: "系统内存超限",
+            .zhHant: "系統記憶體超限",
+            .ja: "システムメモリ上限超過",
+            .de: "Systemarbeitsspeicher über Limit",
+            .fr: "Mémoire système au-delà de la limite"
+        ],
+        "cleanup.trigger.appMemory": [
+            .en: "Over its %@ limit",
+            .zhHans: "超过自身上限 %@",
+            .zhHant: "超過自身上限 %@",
+            .ja: "自身の上限 %@ を超過",
+            .de: "Über eigenem Limit %@",
+            .fr: "Au-delà de sa limite %@"
         ],
         "apps.childProcesses": [
             .en: "%d child processes · %@ in total",

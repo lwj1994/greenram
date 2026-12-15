@@ -26,7 +26,7 @@ struct OverviewPage: View {
                     subtitle: localizer.t("overview.subtitle", state.apps.count, Self.timeString(state.memory.capturedAt))
                 ) {
                     HStack(spacing: 10) {
-                        MemoryStatusPill(isExceeded: state.isExceeded, localizer: localizer)
+                        MemoryStatusPill(isExceeded: state.isExceeded, isMemoryPressureCritical: state.isMemoryPressureCritical, localizer: localizer)
                         CleanNowButton(viewModel: viewModel, localizer: localizer)
                     }
                 }
