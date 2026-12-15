@@ -1,12 +1,6 @@
 import Darwin
 import Foundation
 
-/// App 属于哪组清理规则。
-public enum CleanupRuleGroup: Equatable, Hashable {
-    case autoQuit
-    case ordinary
-}
-
 /// App 符合清理条件的原因。多个 gate 同时满足时按 App 级优先于系统级报告，
 /// 因为 App 级上限是用户针对这个 App 单独配置的，更能解释为什么是它。
 public enum CleanupTrigger: Equatable, Hashable {
@@ -21,15 +15,12 @@ public enum CleanupExclusion: Equatable, Hashable {
     case ownApplication
     case whitelisted
     case frontmost
-    case backgroundTime(required: TimeInterval, actual: TimeInterval)
+    case backgroundTime
     case memoryGateNotReached
 }
 
-/// 一次清理判断的完整结果：规则组、非前台时长、触发原因或排除原因。
+/// 一次清理判断的结果：触发原因或排除原因，二者恰有一个。
 public struct CleanupDecision: Equatable, Hashable {
-    public let ruleGroup: CleanupRuleGroup
-    public let backgroundDuration: TimeInterval
-    public let backgroundThreshold: TimeInterval
     public let trigger: CleanupTrigger?
     public let exclusion: CleanupExclusion?
 
@@ -186,8 +177,7 @@ public final class MemoryPolicyEngine {
             } else {
                 didSubmit = terminator?.requestQuit(app, forceIfNeeded: false) ?? false
             }
-            // 成功才进 10 分钟冷却；失败按 60 秒起指数退避重试，
-            // 避免每轮 sweep 都重试同一个失败请求并刷事件日志。
+            // 成功才进 10 分钟冷却；失败不必等满 10 分钟，按 60 秒起指数退避重试。
             let failures = didSubmit
                 ? 0
                 : (quitRequestRecordsByBundleID[app.bundleID]?.consecutiveFailures ?? 0) + 1
@@ -220,19 +210,8 @@ public final class MemoryPolicyEngine {
     }
 
     public func decision(for app: AppRuntimeState, now: Date = Date()) -> CleanupDecision {
-        let isAutoQuitApp = configuration.isAutoQuitApp(app.bundleID)
-        let group: CleanupRuleGroup = isAutoQuitApp ? .autoQuit : .ordinary
-        let threshold = configuration.backgroundDurationThreshold(for: app.bundleID)
-        let duration = app.backgroundDuration(now: now)
-
         func excluded(_ exclusion: CleanupExclusion) -> CleanupDecision {
-            CleanupDecision(
-                ruleGroup: group,
-                backgroundDuration: duration,
-                backgroundThreshold: threshold,
-                trigger: nil,
-                exclusion: exclusion
-            )
+            CleanupDecision(trigger: nil, exclusion: exclusion)
         }
 
         guard app.pid != ProcessInfo.processInfo.processIdentifier,
@@ -241,12 +220,12 @@ public final class MemoryPolicyEngine {
         }
         guard !app.isWhitelisted else { return excluded(.whitelisted) }
         guard !app.isFrontmost else { return excluded(.frontmost) }
-        guard duration >= threshold else {
-            return excluded(.backgroundTime(required: threshold, actual: duration))
+        guard app.backgroundDuration(now: now) >= configuration.backgroundDurationThreshold(for: app.bundleID) else {
+            return excluded(.backgroundTime)
         }
 
         let trigger: CleanupTrigger
-        if isAutoQuitApp {
+        if configuration.isAutoQuitApp(app.bundleID) {
             trigger = .autoQuitRule
         } else if configuration.isAppMemoryLimitExceeded(app),
                   let limit = configuration.memoryLimit(for: app.bundleID) {
@@ -259,13 +238,7 @@ public final class MemoryPolicyEngine {
             return excluded(.memoryGateNotReached)
         }
 
-        return CleanupDecision(
-            ruleGroup: group,
-            backgroundDuration: duration,
-            backgroundThreshold: threshold,
-            trigger: trigger,
-            exclusion: nil
-        )
+        return CleanupDecision(trigger: trigger, exclusion: nil)
     }
 
     public func cleanupStatus(_ app: AppRuntimeState, now: Date = Date()) -> AppCleanupStatus {

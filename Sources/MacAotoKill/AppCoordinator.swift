@@ -10,7 +10,8 @@ final class AppCoordinator: NSObject, DashboardActions {
     private let whitelistStore = WhitelistStore()
     private let foregroundTracker = ForegroundTracker()
     private let memoryPressureWatcher = MemoryPressureWatcher()
-    private var memoryPressureLevel: MemoryPressureLevel = .normal
+    /// 只跟踪 critical：warning 不开 gate，所以 normal 与 warning 之间的切换无需关心。
+    private var isMemoryPressureCritical = false
     private let settingsStore = SettingsStore()
     private let eventLog = EventLog()
     private var statusItemController: StatusItemController?
@@ -120,17 +121,25 @@ final class AppCoordinator: NSObject, DashboardActions {
 
     /// 系统级内存 gate：RAM / Swap 阈值超限，或 macOS 内存压力 critical。
     /// warning 不开 gate，避免架空用户配置的阈值。
-    private var isSystemMemoryGateExceeded: Bool {
-        thresholdEvaluation.isExceeded || memoryPressureLevel == .critical
+    private var isSystemMemoryGateOpen: Bool {
+        thresholdEvaluation.isExceeded || isMemoryPressureCritical
+    }
+
+    /// 按压力等级更新 critical 状态，进出 critical 时记一条事件。返回 gate 是否变化。
+    @discardableResult
+    private func updateMemoryPressure(_ level: MemoryPressureLevel) -> Bool {
+        let isCritical = level == .critical
+        guard isCritical != isMemoryPressureCritical else { return false }
+        isMemoryPressureCritical = isCritical
+        eventLog.append(localizer.t("event.memoryPressureChanged", level.localizedName(localizer)))
+        return true
     }
 
     private func handleMemoryPressure(_ level: MemoryPressureLevel) {
-        guard level != memoryPressureLevel else { return }
-        memoryPressureLevel = level
-        eventLog.append(localizer.t("event.memoryPressureChanged", level.localizedName(localizer)))
-        // critical 时立即按 gate 评估一轮；60 秒自动清理冷却仍在
+        guard updateMemoryPressure(level) else { return }
+        // 进入 critical 时立即按 gate 评估一轮；60 秒自动清理冷却仍在
         // releaseAutomaticallyIfNeeded 里生效，不会绕过每轮上限。
-        refreshSnapshot(performAutomaticRelease: level == .critical)
+        refreshSnapshot(performAutomaticRelease: isMemoryPressureCritical)
     }
 
     private var isDashboardVisible: Bool {
@@ -207,6 +216,11 @@ final class AppCoordinator: NSObject, DashboardActions {
             snapshot: memorySnapshot,
             configuration: makeThresholdConfiguration()
         )
+        // 压力事件只是边沿通知，可能晚到或丢失；每次刷新都以内核当前等级为准，
+        // 否则恢复正常后 gate 可能一直停在 critical。读不到时保留事件给出的等级。
+        if let level = MemoryPressureWatcher.currentLevel() {
+            updateMemoryPressure(level)
+        }
         memoryPolicyEngine.configuration = makePolicyConfiguration()
         snapshot = processMonitor.sample()
         if performAutomaticRelease {
@@ -294,7 +308,8 @@ final class AppCoordinator: NSObject, DashboardActions {
         let thresholdConfiguration = makeThresholdConfiguration()
         dashboard.update { state in
             state.memory = memorySnapshot
-            state.isExceeded = isSystemMemoryGateExceeded
+            state.isExceeded = thresholdEvaluation.isExceeded
+            state.isMemoryPressureCritical = isMemoryPressureCritical
             state.ramLimitPercent = thresholdConfiguration.ramLimitPercent
             state.swapLimitEnabled = thresholdConfiguration.swapLimitEnabled
             state.swapLimitBytes = thresholdConfiguration.swapLimitBytes
@@ -319,7 +334,7 @@ final class AppCoordinator: NSObject, DashboardActions {
             autoQuitBundleIDs: settingsStore.autoQuitBundleIDs,
             memoryLimitsByBundleID: settingsStore.memoryLimitsByBundleID,
             isMemoryLimitExceeded: thresholdEvaluation.isExceeded,
-            isMemoryPressureCritical: memoryPressureLevel == .critical,
+            isMemoryPressureCritical: isMemoryPressureCritical,
             maxAppsPerSweep: settingsStore.maxAppsPerSweep,
             forceTerminateImmediately: true
         )
@@ -440,8 +455,11 @@ final class AppCoordinator: NSObject, DashboardActions {
         let candidateCount = memoryPolicyEngine.candidates(for: snapshot).count
         let toolTip = candidateCount > 0
             ? "\(localizer.t("dashboard.candidates")) · \(candidateCount)"
-            : (isSystemMemoryGateExceeded ? localizer.t("status.exceeded") : localizer.t("status.withinLimits"))
-        statusItemController?.update(isExceeded: isSystemMemoryGateExceeded, toolTip: toolTip)
+            : localizer.t(MemoryStatusPill.titleKey(
+                isExceeded: thresholdEvaluation.isExceeded,
+                isMemoryPressureCritical: isMemoryPressureCritical
+            ))
+        statusItemController?.update(isExceeded: isSystemMemoryGateOpen, toolTip: toolTip)
     }
 
     // MARK: - 前台 App

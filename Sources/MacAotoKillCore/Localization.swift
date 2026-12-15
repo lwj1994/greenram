@@ -199,6 +199,14 @@ public struct Localizer: Equatable {
             .de: "Im Limit",
             .fr: "Dans la limite"
         ],
+        "status.memoryPressureCritical": [
+            .en: "Memory pressure critical",
+            .zhHans: "内存压力严重",
+            .zhHant: "記憶體壓力嚴重",
+            .ja: "メモリ圧力が危険",
+            .de: "Speicherdruck kritisch",
+            .fr: "Pression mémoire critique"
+        ],
         "menu.autoRelease": [
             .en: "Auto Clean Idle Background Apps",
             .zhHans: "自动清理超时后台 App",

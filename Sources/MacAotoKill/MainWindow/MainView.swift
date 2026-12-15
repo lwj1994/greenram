@@ -160,11 +160,11 @@ private struct SidebarMemoryFooter: View {
         let localizer = state.localizer
         VStack(alignment: .leading, spacing: 10) {
             HStack(spacing: 8) {
-                LeafMark(color: state.isExceeded ? Palette.critical : Palette.brand, size: 16)
+                LeafMark(color: state.isSystemMemoryGateOpen ? Palette.critical : Palette.brand, size: 16)
                 Text(AppIdentity.name)
                     .font(.system(size: 12, weight: .semibold))
                 Spacer(minLength: 4)
-                MemoryStatusPill(isExceeded: state.isExceeded, localizer: localizer)
+                MemoryStatusPill(isExceeded: state.isExceeded, isMemoryPressureCritical: state.isMemoryPressureCritical, localizer: localizer)
             }
 
             footerMeter(

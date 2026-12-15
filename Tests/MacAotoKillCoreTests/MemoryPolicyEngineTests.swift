@@ -397,7 +397,6 @@ final class MemoryPolicyEngineTests: XCTestCase {
         let decision = engine.decision(for: app, now: now)
 
         XCTAssertTrue(decision.isEligible)
-        XCTAssertEqual(decision.ruleGroup, .autoQuit)
         XCTAssertEqual(decision.trigger, .autoQuitRule)
         XCTAssertNil(decision.exclusion)
         XCTAssertEqual(decision.status, .cleanable)
@@ -411,7 +410,7 @@ final class MemoryPolicyEngineTests: XCTestCase {
         let decision = engine.decision(for: app, now: now)
 
         XCTAssertFalse(decision.isEligible)
-        XCTAssertEqual(decision.exclusion, .backgroundTime(required: 30 * 60, actual: 10 * 60))
+        XCTAssertEqual(decision.exclusion, .backgroundTime)
         XCTAssertEqual(decision.status, .waiting)
     }
 
@@ -422,7 +421,6 @@ final class MemoryPolicyEngineTests: XCTestCase {
 
         let decision = engine.decision(for: app, now: now)
 
-        XCTAssertEqual(decision.ruleGroup, .ordinary)
         XCTAssertEqual(decision.exclusion, .memoryGateNotReached)
     }
 

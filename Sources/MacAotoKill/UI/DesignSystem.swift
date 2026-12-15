@@ -128,16 +128,25 @@ struct StatusBadge: View {
     }
 }
 
-/// 内存整体状态：正常 / 超限。
+/// 内存整体状态：正常 / RAM、Swap 超限 / 内存压力 critical。
 struct MemoryStatusPill: View {
     let isExceeded: Bool
+    let isMemoryPressureCritical: Bool
     let localizer: Localizer
 
+    /// RAM / Swap 超限优先；只有压力 critical 时不说"已超过"，因为没有哪项阈值被超过。
+    static func titleKey(isExceeded: Bool, isMemoryPressureCritical: Bool) -> String {
+        if isExceeded { return "status.exceeded" }
+        if isMemoryPressureCritical { return "status.memoryPressureCritical" }
+        return "status.withinLimits"
+    }
+
     var body: some View {
+        let isGateOpen = isExceeded || isMemoryPressureCritical
         StatusBadge(
-            title: isExceeded ? localizer.t("status.exceeded") : localizer.t("status.withinLimits"),
-            systemImage: isExceeded ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
-            color: isExceeded ? Palette.critical : Palette.good
+            title: localizer.t(Self.titleKey(isExceeded: isExceeded, isMemoryPressureCritical: isMemoryPressureCritical)),
+            systemImage: isGateOpen ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
+            color: isGateOpen ? Palette.critical : Palette.good
         )
     }
 }

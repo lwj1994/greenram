@@ -48,7 +48,10 @@ struct FrontmostAppInfo: Equatable {
 
 struct DashboardState: Equatable {
     var memory: SystemMemorySnapshot
+    /// RAM / Swap 阈值超限。
     var isExceeded: Bool
+    /// macOS 内存压力 critical，和阈值超限一起构成普通 App 的系统级 gate。
+    var isMemoryPressureCritical = false
     var ramLimitPercent: Double
     var swapLimitEnabled: Bool
     var swapLimitBytes: UInt64
@@ -69,6 +72,10 @@ struct DashboardState: Equatable {
 
     var localizer: Localizer {
         Localizer(languageCode: languageCode)
+    }
+
+    var isSystemMemoryGateOpen: Bool {
+        isExceeded || isMemoryPressureCritical
     }
 
     var cleanableApps: [DashboardApp] {

@@ -31,11 +31,6 @@ public final class MemoryPressureWatcher {
             }
         }
         source.resume()
-
-        // 启动时先报告一次当前等级，避免系统已经 critical 时要等下一次跳变才开 gate。
-        if let level = Self.currentLevel() {
-            onPressure?(level)
-        }
     }
 
     public func stop() {
@@ -68,7 +63,7 @@ public final class MemoryPressureWatcher {
     /// 读取内核当前的内存压力等级。`kern.memorystatus_vm_pressure_level`
     /// 不是公开 API，但取值与 Dispatch 事件常量一致（1 normal、2 warning、4 critical），
     /// Firefox 等也用它对账；读不到或取值未知时返回 nil，调用方走恢复优先的兜底。
-    static func currentLevel() -> MemoryPressureLevel? {
+    public static func currentLevel() -> MemoryPressureLevel? {
         var value: Int32 = 0
         var size = MemoryLayout<Int32>.size
         let result = sysctlbyname("kern.memorystatus_vm_pressure_level", &value, &size, nil, 0)
