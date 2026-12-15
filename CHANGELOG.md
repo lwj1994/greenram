@@ -4,7 +4,7 @@
 
 All notable GreenRAM release changes are recorded here.
 
-## Unreleased
+## v0.15.0 - 2026-12-15
 
 - Critical macOS memory pressure now opens the ordinary-app cleanup gate alongside the RAM, Swap, and per-app limits; a warning alone does not. Pressure events and every periodic refresh are reconciled with the current kernel pressure level, so a coalesced, late, or missed event cannot keep the gate open after recovery. When only pressure opens the gate, the status badge reads "Memory pressure critical" instead of "Exceeded".
 - The All Apps list now explains why an app is cleanable: system memory over limit, critical memory pressure, or over its own memory limit.
