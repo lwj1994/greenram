@@ -4,11 +4,13 @@
 
 All notable GreenRAM release changes are recorded here.
 
-## Unreleased
+## v0.15.1 - 2026-12-29
 
 - Fixed the menu bar icon tooltip (for example "Within limits") sometimes staying on screen and following the pointer after it left the icon.
 - Fixed the administrator password prompt appearing over and over when a system service such as `mds_stores` restarted and grew again after being ended. GreenRAM now asks about each service at most once every 24 hours; after that it only flags it in System Processes.
 - Before macOS asks for the password, GreenRAM now says which process it wants to end and why.
+- Release packages are now Universal 2 and run natively on both Apple Silicon and Intel Macs. Recent releases only contained Apple Silicon builds.
+- Releases now ship only the DMG; the separate `.app.zip` is gone. In-app updates install from the DMG.
 
 ## v0.15.0 - 2026-12-15
 

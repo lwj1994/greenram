@@ -105,7 +105,7 @@ Whitelist protection also blocks rule assignment: a whitelisted app must be remo
 ## Download
 
 Download the latest signed and notarized DMG from the [Releases](../../releases) page.
-Automatic in-app updates prefer the signed and notarized `GreenRAM-<version>.app.zip` app archive attached to the same release.
+Automatic in-app updates install from the same DMG.
 
 ## Build
 
