@@ -2,54 +2,82 @@ import AppKit
 import MacAotoKillCore
 import SwiftUI
 
-/// 界面配色。分类色和状态色取自 dataviz 参考色板，内存构成的 4 个分类色已用 validate_palette 校验（明 / 暗两套）。
+// MARK: - 颜色
+
+/// 界面配色，明暗各一套。设计语言参照 XStats：表面靠明度分层（窗口 → 卡片 → 浮起的控件），卡片不描边。
 enum Palette {
+    static let window = Color(nsColor: .appWindow)
+    static let card = Color(light: 0xF3F4F6, dark: 0x17181B)
+    static let control = Color(light: 0xFFFFFF, dark: 0x26282D)
+    static let hover = Color(nsColor: .overlay(light: 0.05, dark: 0.07))
+    static let hairline = Color(nsColor: .overlay(light: 0.07, dark: 0.09))
+    /// 进度条底轨、分段控件底和中性标签底。
+    static let track = Color(nsColor: .overlay(light: 0.06, dark: 0.10))
+
+    static let textPrimary = Color(light: 0x111827, dark: 0xF3F4F6)
+    static let textSecondary = Color(light: 0x4B5563, dark: 0xB6BDC7)
+    static let textTertiary = Color(light: 0x626B78, dark: 0x9CA3AF)
+
+    // 强调色：选中项、主按钮、占用条。换主题色只改这一组。
+    static let accent = Color(light: 0x2563EB, dark: 0x3B82F6)
+    static let accentText = Color(light: 0x1D4ED8, dark: 0x60A5FA)
+    static let accentFill = Color(light: 0x2563EB, dark: 0x2563EB)
+    static let accentFillHover = Color(light: 0x1D4ED8, dark: 0x1D4ED8)
+
+    /// 品牌叶子。
     static let brand = Color(nsColor: .systemGreen)
 
-    // 状态色：固定，不随主题变化；展示时总是配图标和文字。
-    static let good = Color(hex: 0x0CA30C)
-    static let warning = Color(hex: 0xFAB219)
-    static let serious = Color(hex: 0xEC835A)
-    static let critical = Color(hex: 0xD03B3B)
+    // 内存构成：分类色，明暗两套都用 validate_palette 校验过。相邻两段在色弱下也要分得开，
+    // 所以蓝和紫不能挨着，段的顺序见 MemoryComposition。
+    static let appMemory = Color(light: 0x2563EB, dark: 0x3B82F6)
+    static let wired = Color(light: 0x0D9488, dark: 0x12A594)
+    static let systemMemory = Color(light: 0x7C3AED, dark: 0x8B5CF6)
+    static let compressed = Color(light: 0xD97706, dark: 0xD97706)
+    static let cachedFiles = Color(light: 0x60A5FA, dark: 0x5B9DF0)
+}
 
-    // 规则身份色。
-    static let autoQuit = Color(light: 0x6250D6, dark: 0x9085E9)
-    static let idleTime = Color(light: 0xEB6834, dark: 0xD95926)
-    static let memoryLimit = Color(light: 0x2A78D6, dark: 0x3987E5)
-    static let whitelist = good
+/// 有语义的颜色：`mark` 用于图标、色块和图表；`text` 用于同色浅底标签里的文字，对比度不低于 4.5:1。
+/// 展示时总是配图标或文字，不单靠颜色表意。
+struct Tone {
+    let mark: Color
+    let text: Color
+    let fill: Color
 
-    // 内存构成：分类色 1–4，固定顺序。
-    static let appMemory = Color(light: 0x2A78D6, dark: 0x3987E5)
-    static let systemMemory = Color(light: 0x8A63D2, dark: 0x9D7BE0)
-    static let wired = Color(light: 0xEB6834, dark: 0xD95926)
-    static let compressed = Color(light: 0x1BAF7A, dark: 0x199E70)
-    static let cachedFiles = Color(light: 0xEDA100, dark: 0xC98500)
+    private init(mark: Color, text: Color, fill: Color? = nil) {
+        self.mark = mark
+        self.text = text
+        self.fill = fill ?? mark.opacity(0.14)
+    }
 
-    static let cardFill = Color(
-        nsColor: NSColor(name: nil) { appearance in
-            appearance.isDark ? NSColor.white.withAlphaComponent(0.055) : NSColor.white
-        }
-    )
-    static let hairline = Color.primary.opacity(0.08)
-    static let neutralFill = Color.primary.opacity(0.07)
+    static let accent = Tone(mark: Palette.accent, text: Palette.accentText)
+    static let good = Tone(mark: Color(light: 0x16A34A, dark: 0x22C55E), text: Color(light: 0x147038, dark: 0x22C55E))
+    static let warning = Tone(mark: Color(light: 0xD97706, dark: 0xF59E0B), text: Color(light: 0x9F4708, dark: 0xF59E0B))
+    static let critical = Tone(mark: Color(light: 0xDC2626, dark: 0xF87171), text: Color(light: 0xB91C1C, dark: 0xF87171))
+    static let autoQuit = Tone(mark: Color(light: 0x7C3AED, dark: 0xA78BFA), text: Color(light: 0x6D28D9, dark: 0xA78BFA))
+    static let neutral = Tone(mark: Palette.textTertiary, text: Palette.textSecondary, fill: Palette.track)
 }
 
 extension Color {
-    init(hex: UInt32) {
-        self.init(nsColor: NSColor(hex: hex))
-    }
-
     init(light: UInt32, dark: UInt32) {
-        self.init(
-            nsColor: NSColor(name: nil) { appearance in
-                NSColor(hex: appearance.isDark ? dark : light)
-            }
-        )
+        self.init(nsColor: NSColor(light: NSColor(hex: light), dark: NSColor(hex: dark)))
     }
 }
 
-private extension NSColor {
-    convenience init(hex: UInt32) {
+extension NSColor {
+    static let appWindow = NSColor(light: NSColor(hex: 0xFFFFFF), dark: NSColor(hex: 0x0B0B0D))
+
+    /// 叠在任意表面上的半透明层：浅色用黑，深色用白。
+    fileprivate static func overlay(light: CGFloat, dark: CGFloat) -> NSColor {
+        NSColor(light: .black.withAlphaComponent(light), dark: .white.withAlphaComponent(dark))
+    }
+
+    fileprivate convenience init(light: NSColor, dark: NSColor) {
+        self.init(name: nil) { appearance in
+            appearance.bestMatch(from: [.darkAqua, .aqua]) == .darkAqua ? dark : light
+        }
+    }
+
+    fileprivate convenience init(hex: UInt32) {
         self.init(
             srgbRed: CGFloat((hex >> 16) & 0xFF) / 255,
             green: CGFloat((hex >> 8) & 0xFF) / 255,
@@ -59,21 +87,38 @@ private extension NSColor {
     }
 }
 
-private extension NSAppearance {
-    var isDark: Bool {
-        bestMatch(from: [.darkAqua, .aqua]) == .darkAqua
+// MARK: - 字号与圆角
+
+/// 界面只用这四档字号。
+enum TextSize: CGFloat {
+    case caption = 12
+    case body = 14
+    case title = 16
+    case number = 24
+}
+
+extension Font {
+    static func ui(_ size: TextSize, _ weight: Font.Weight = .regular) -> Font {
+        .system(size: size.rawValue, weight: weight)
     }
 }
 
-// MARK: - 状态
+enum Radius {
+    static let tag: CGFloat = 4
+    static let control: CGFloat = 8
+    static let card: CGFloat = 12
+    static let panel: CGFloat = 16
+}
+
+// MARK: - 状态标签
 
 extension AppCleanupStatus {
-    var color: Color {
+    var tone: Tone {
         switch self {
-        case .cleanable: return Palette.serious
-        case .protected: return Palette.good
-        case .foreground: return Palette.appMemory
-        case .waiting: return Color.secondary
+        case .cleanable: return .warning
+        case .protected: return .good
+        case .foreground: return .accent
+        case .waiting: return .neutral
         }
     }
 
@@ -98,32 +143,33 @@ extension AppCleanupStatus {
 
 struct StatusBadge: View {
     let title: String
-    let systemImage: String
-    let color: Color
+    var systemImage: String?
+    let tone: Tone
 
-    init(title: String, systemImage: String, color: Color) {
+    init(title: String, systemImage: String? = nil, tone: Tone) {
         self.title = title
         self.systemImage = systemImage
-        self.color = color
+        self.tone = tone
     }
 
     init(_ status: AppCleanupStatus, localizer: Localizer) {
-        self.init(title: status.title(localizer), systemImage: status.systemImage, color: status.color)
+        self.init(title: status.title(localizer), systemImage: status.systemImage, tone: status.tone)
     }
 
     var body: some View {
         HStack(spacing: 4) {
-            Image(systemName: systemImage)
-                .font(.system(size: 9, weight: .bold))
-                .foregroundStyle(color)
+            if let systemImage {
+                Image(systemName: systemImage)
+                    .font(.system(size: 9, weight: .bold))
+            }
             Text(title)
-                .font(.system(size: 11, weight: .medium))
-                .foregroundStyle(.primary)
+                .font(.ui(.caption, .semibold))
                 .lineLimit(1)
         }
-        .padding(.horizontal, 7)
-        .padding(.vertical, 3)
-        .background(color.opacity(0.14), in: Capsule())
+        .foregroundStyle(tone.text)
+        .padding(.horizontal, 6)
+        .frame(height: 20)
+        .background(tone.fill, in: RoundedRectangle(cornerRadius: Radius.tag, style: .continuous))
         .fixedSize()
     }
 }
@@ -146,112 +192,173 @@ struct MemoryStatusPill: View {
         StatusBadge(
             title: localizer.t(Self.titleKey(isExceeded: isExceeded, isMemoryPressureCritical: isMemoryPressureCritical)),
             systemImage: isGateOpen ? "exclamationmark.triangle.fill" : "checkmark.circle.fill",
-            color: isGateOpen ? Palette.critical : Palette.good
+            tone: isGateOpen ? .critical : .good
         )
     }
 }
 
 // MARK: - 容器
 
-struct CardModifier: ViewModifier {
-    var padding: CGFloat = 16
-
-    func body(content: Content) -> some View {
-        content
-            .padding(padding)
-            .background(Palette.cardFill, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            .overlay {
-                RoundedRectangle(cornerRadius: 12, style: .continuous)
-                    .strokeBorder(Palette.hairline, lineWidth: 1)
-            }
-    }
-}
-
 extension View {
     func card(padding: CGFloat = 16) -> some View {
-        modifier(CardModifier(padding: padding))
+        self
+            .padding(padding)
+            .background(Palette.card, in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 }
 
-struct PageHeader<Accessory: View>: View {
+struct Hairline: View {
+    var body: some View {
+        Rectangle()
+            .fill(Palette.hairline)
+            .frame(height: 1)
+    }
+}
+
+/// 卡片上方的分组小标题。
+struct SectionLabel: View {
     let title: String
-    var subtitle: String?
-    @ViewBuilder var accessory: () -> Accessory
 
     var body: some View {
-        HStack(alignment: .center, spacing: 16) {
-            VStack(alignment: .leading, spacing: 4) {
-                Text(title)
-                    .font(.system(size: 24, weight: .bold))
-                if let subtitle {
-                    Text(subtitle)
-                        .font(.callout)
-                        .foregroundStyle(.secondary)
-                        .fixedSize(horizontal: false, vertical: true)
-                }
+        Text(title)
+            .font(.ui(.caption, .medium))
+            .foregroundStyle(Palette.textTertiary)
+            .padding(.leading, 4)
+            .accessibilityAddTraits(.isHeader)
+    }
+}
+
+/// 卡片标题行：标题加一行说明，右侧放图例或操作。说明和图例的长短随语言变化，一行放不下时图例换到下一行。
+struct CardHeader<Trailing: View>: View {
+    let title: String
+    var subtitle: String?
+    @ViewBuilder var trailing: () -> Trailing
+
+    var body: some View {
+        ViewThatFits(in: .horizontal) {
+            HStack(alignment: .top, spacing: 16) {
+                titles
+                Spacer(minLength: 0)
+                trailing()
             }
-            Spacer(minLength: 12)
-            accessory()
+            VStack(alignment: .leading, spacing: 8) {
+                titles
+                trailing()
+            }
+        }
+    }
+
+    private var titles: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.ui(.body, .semibold))
+                .foregroundStyle(Palette.textPrimary)
+            if let subtitle {
+                Text(subtitle)
+                    .font(.ui(.caption))
+                    .foregroundStyle(Palette.textTertiary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
         }
     }
 }
 
-extension PageHeader where Accessory == EmptyView {
+extension CardHeader where Trailing == EmptyView {
     init(title: String, subtitle: String? = nil) {
         self.init(title: title, subtitle: subtitle) { EmptyView() }
     }
 }
 
-struct CardTitle: View {
-    let title: String
-    var subtitle: String?
+/// 页面顶部的说明条，用于解释规则。
+struct InfoBanner: View {
+    let text: String
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 3) {
-            Text(title)
-                .font(.headline)
-            if let subtitle {
-                Text(subtitle)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
+        HStack(alignment: .firstTextBaseline, spacing: 8) {
+            Image(systemName: "info.circle")
+                .font(.ui(.caption, .semibold))
+                .foregroundStyle(Palette.accent)
+            Text(text)
+                .font(.ui(.caption))
+                .foregroundStyle(Palette.textSecondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Spacer(minLength: 0)
         }
+        .padding(12)
+        .background(Palette.accent.opacity(0.08), in: RoundedRectangle(cornerRadius: Radius.card, style: .continuous))
     }
 }
 
-/// 图标放在带色调的圆角方块里，用于规则、引导页等说明行。
+/// 空状态：线性图标加一句话。
+struct EmptyPlaceholder: View {
+    let systemImage: String
+    let title: String
+
+    var body: some View {
+        VStack(spacing: 12) {
+            Image(systemName: systemImage)
+                .font(.system(size: 32, weight: .light))
+                .foregroundStyle(Palette.textTertiary)
+            Text(title)
+                .font(.ui(.body))
+                .foregroundStyle(Palette.textSecondary)
+        }
+        .frame(maxWidth: .infinity)
+        .padding(.vertical, 56)
+    }
+}
+
+/// 图标放在同色浅底的圆角方块里，用于引导页和系统进程行。
 struct TintedIcon: View {
     let systemImage: String
-    let color: Color
+    let tone: Tone
     var size: CGFloat = 32
 
     var body: some View {
         Image(systemName: systemImage)
-            .font(.system(size: size * 0.48, weight: .semibold))
-            .foregroundStyle(color)
+            .font(.system(size: size * 0.45, weight: .medium))
+            .foregroundStyle(tone.mark)
             .frame(width: size, height: size)
-            .background(color.opacity(0.14), in: RoundedRectangle(cornerRadius: size * 0.26, style: .continuous))
+            .background(tone.fill, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
     }
 }
 
 // MARK: - 数据标记
 
-/// 细线进度条：填充色表达状态，底轨是同色的浅阶。
+/// 占用条：填充色表达状态，底轨是中性浅色。
 struct MeterBar: View {
     let progress: Double
     let color: Color
-    var height: CGFloat = 6
+    var height: CGFloat = 4
 
     var body: some View {
         GeometryReader { geometry in
             ZStack(alignment: .leading) {
-                Capsule().fill(color.opacity(0.16))
+                Capsule().fill(Palette.track)
                 Capsule()
                     .fill(color)
                     .frame(width: geometry.size.width * min(max(progress, 0), 1))
             }
         }
         .frame(height: height)
+    }
+}
+
+/// 色块加文字的图例项。
+struct LegendItem: View {
+    let title: String
+    let color: Color
+
+    var body: some View {
+        HStack(spacing: 6) {
+            RoundedRectangle(cornerRadius: 2, style: .continuous)
+                .fill(color)
+                .frame(width: 8, height: 8)
+            Text(title)
+                .font(.ui(.caption))
+                .foregroundStyle(Palette.textSecondary)
+                .lineLimit(1)
+        }
     }
 }
 

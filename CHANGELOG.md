@@ -4,6 +4,18 @@
 
 All notable GreenRAM release changes are recorded here.
 
+## Unreleased
+
+- Redesigned the whole UI in the style of [XStats](https://github.com/ysicing/XStats): a floating sidebar, borderless cards, capsule buttons, and one shared set of colors for light and dark mode. It covers the main window, the menu bar panel, settings, and the welcome guide. Cleanup rules are unchanged.
+- RAM and Swap now show a 10-minute trend in the main window, and RAM does in the menu bar panel. The panel also shows the memory composition.
+- Overview now starts with the memory status and machine info: chip, memory size, macOS version, and uptime.
+- Opening the menu bar panel no longer brings GreenRAM to the front, so the app you are using stays frontmost.
+- Settings are grouped into cleanup limits, general, and updates.
+- The sidebar can no longer be collapsed or resized; its width follows the interface language.
+- Clicking into a number field and leaving it unchanged no longer adds a settings change to Recent Events.
+- Fixed the System Processes card on Overview keeping its old numbers while the page stayed open.
+- "Free" in the memory composition no longer counts memory reserved by the firmware (about 0.7 GB on a 64 GB Mac).
+
 ## v0.15.1 - 2026-12-29
 
 - Fixed the menu bar icon tooltip (for example "Within limits") sometimes staying on screen and following the pointer after it left the icon.

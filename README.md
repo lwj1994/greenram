@@ -10,7 +10,7 @@ It is built for a simple case: keep the frontmost app responsive, remove backgro
 
 ### Main Window
 
-The overview shows RAM / Swap, memory composition, and every app laid out as a treemap sized by its whole process tree.
+The overview shows RAM / Swap with a 10-minute trend, memory composition, and every app laid out as a treemap sized by its whole process tree.
 
 ![GreenRAM main window overview](docs/screenshots/overview.png)
 
@@ -34,7 +34,7 @@ Filter and search running apps, expand an app to see its child processes, and wh
 
 ## Features
 
-- Menu bar memory status with a green/red leaf icon; click it for a panel with RAM / Swap, the top memory apps, and quick actions.
+- Menu bar memory status with a green/red leaf icon; click it for a panel with RAM / Swap, memory composition, the top memory apps, and quick actions.
 - Main window with a sidebar: overview, all apps, recent events, each app rule, and settings in one place.
 - Memory map: every app laid out as a treemap sized by its whole process tree, plus a memory composition bar (app memory, wired, compressed, cached files, free).
 - Welcome guide on first launch explaining the cleanup rules; it can be shown again from Settings.

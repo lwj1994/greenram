@@ -97,6 +97,7 @@ final class AppCoordinator: NSObject, DashboardActions {
     private var liveRefreshTimer: Timer?
     private var snapshot: [AppRuntimeState] = []
     private var memorySnapshot = SystemMemoryMonitor.capture()
+    private var memoryHistory = MemoryHistory()
     private var thresholdEvaluation = MemoryThresholdEvaluator.evaluate(
         snapshot: SystemMemoryMonitor.capture(),
         configuration: MemoryThresholdConfiguration()
@@ -143,7 +144,7 @@ final class AppCoordinator: NSObject, DashboardActions {
     }
 
     private var isDashboardVisible: Bool {
-        (statusItemController?.isPopoverShown ?? false) || (mainWindowController?.isVisibleOnScreen ?? false)
+        (statusItemController?.isPanelShown ?? false) || (mainWindowController?.isVisibleOnScreen ?? false)
     }
 
     func start() {
@@ -212,6 +213,7 @@ final class AppCoordinator: NSObject, DashboardActions {
 
     private func refreshSnapshot(performAutomaticRelease: Bool = false, forcePublish: Bool = false) {
         memorySnapshot = SystemMemoryMonitor.capture()
+        memoryHistory.record(memorySnapshot)
         thresholdEvaluation = MemoryThresholdEvaluator.evaluate(
             snapshot: memorySnapshot,
             configuration: makeThresholdConfiguration()
@@ -308,6 +310,7 @@ final class AppCoordinator: NSObject, DashboardActions {
         let thresholdConfiguration = makeThresholdConfiguration()
         dashboard.update { state in
             state.memory = memorySnapshot
+            state.memoryHistory = memoryHistory.samples
             state.isExceeded = thresholdEvaluation.isExceeded
             state.isMemoryPressureCritical = isMemoryPressureCritical
             state.ramLimitPercent = thresholdConfiguration.ramLimitPercent
@@ -451,7 +454,7 @@ final class AppCoordinator: NSObject, DashboardActions {
             alert.addButton(withTitle: localizer.t("settings.cancel"))
             alert.buttons.first?.hasDestructiveAction = true
 
-            statusItemController?.closePopover()
+            statusItemController?.closePanel()
             NSApp.activate(ignoringOtherApps: true)
             if let window = mainWindowController?.window, window.isVisible {
                 alert.beginSheetModal(for: window) { [weak self] response in
@@ -512,7 +515,7 @@ final class AppCoordinator: NSObject, DashboardActions {
             || AppIdentity.isOwnBundleIdentifier(app.bundleIdentifier)
     }
 
-    /// 打开菜单栏面板时 GreenRAM 会成为前台，这里取的是在它之前的那个 App。
+    /// 主窗口打开时 GreenRAM 自己是前台，这里取的是在它之前的那个 App。
     private func frontmostAppInfo() -> FrontmostAppInfo? {
         guard
             let app = lastExternalFrontmostApp,
@@ -587,7 +590,7 @@ final class AppCoordinator: NSObject, DashboardActions {
                 }
             }
         } else {
-            statusItemController?.closePopover()
+            statusItemController?.closePanel()
             NSApp.activate(ignoringOtherApps: true)
             if alert.runModal() == .alertFirstButtonReturn {
                 performForceQuit(app)
@@ -604,7 +607,7 @@ final class AppCoordinator: NSObject, DashboardActions {
     }
 
     func openMainWindow(page: MainPage?) {
-        statusItemController?.closePopover()
+        statusItemController?.closePanel()
         if let page {
             dashboard.select(page)
         }
@@ -623,7 +626,7 @@ final class AppCoordinator: NSObject, DashboardActions {
     }
 
     func checkForUpdates() {
-        statusItemController?.closePopover()
+        statusItemController?.closePanel()
         beginUpdateCheck(isUserInitiated: true)
     }
 

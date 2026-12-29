@@ -13,14 +13,14 @@ struct OnboardingView: View {
 
     private struct Item {
         let systemImage: String
-        let color: Color
+        let tone: Tone
         let title: String
         let detail: String
     }
 
     private enum Hero {
         case leaf
-        case symbol(String, Color)
+        case symbol(String, Tone)
     }
 
     private struct Page {
@@ -37,20 +37,20 @@ struct OnboardingView: View {
                 title: localizer.t("onboarding.welcomeTitle"),
                 message: localizer.t("onboarding.welcomeMessage"),
                 items: [
-                    Item(systemImage: "square.grid.2x2", color: Palette.appMemory, title: localizer.t("onboarding.insightTitle"), detail: localizer.t("onboarding.insightDetail")),
-                    Item(systemImage: "sparkles", color: Palette.serious, title: localizer.t("onboarding.cleanTitle"), detail: localizer.t("onboarding.cleanDetail")),
-                    Item(systemImage: "terminal", color: Palette.autoQuit, title: localizer.t("onboarding.childTitle"), detail: localizer.t("onboarding.childDetail"))
+                    Item(systemImage: "square.grid.2x2", tone: .accent, title: localizer.t("onboarding.insightTitle"), detail: localizer.t("onboarding.insightDetail")),
+                    Item(systemImage: "sparkles", tone: .warning, title: localizer.t("onboarding.cleanTitle"), detail: localizer.t("onboarding.cleanDetail")),
+                    Item(systemImage: "terminal", tone: .autoQuit, title: localizer.t("onboarding.childTitle"), detail: localizer.t("onboarding.childDetail"))
                 ]
             ),
             Page(
-                hero: .symbol("slider.horizontal.3", Palette.memoryLimit),
+                hero: .symbol("slider.horizontal.3", .accent),
                 title: localizer.t("onboarding.rulesTitle"),
                 message: localizer.t("onboarding.rulesMessage", Self.minutes(MemoryPolicyDefaults.minimumBackgroundDuration)),
                 items: [
-                    Item(systemImage: "checkmark.shield.fill", color: Palette.whitelist, title: localizer.t("menu.whitelist"), detail: localizer.t("onboarding.whitelistDetail")),
-                    Item(systemImage: "power", color: Palette.autoQuit, title: localizer.t("settings.autoQuitApps"), detail: localizer.t("onboarding.autoQuitDetail")),
-                    Item(systemImage: "macwindow", color: Palette.memoryLimit, title: localizer.t("onboarding.ordinaryTitle"), detail: localizer.t("onboarding.ordinaryDetail")),
-                    Item(systemImage: "terminal", color: Palette.idleTime, title: localizer.t("onboarding.childRuleTitle"), detail: localizer.t(
+                    Item(systemImage: "checkmark.shield.fill", tone: .good, title: localizer.t("menu.whitelist"), detail: localizer.t("onboarding.whitelistDetail")),
+                    Item(systemImage: "power", tone: .autoQuit, title: localizer.t("settings.autoQuitApps"), detail: localizer.t("onboarding.autoQuitDetail")),
+                    Item(systemImage: "macwindow", tone: .accent, title: localizer.t("onboarding.ordinaryTitle"), detail: localizer.t("onboarding.ordinaryDetail")),
+                    Item(systemImage: "terminal", tone: .neutral, title: localizer.t("onboarding.childRuleTitle"), detail: localizer.t(
                         "onboarding.childRuleDetail",
                         Self.minutes(Self.childPolicy.idleDuration),
                         ByteFormatter.memory(Self.childPolicy.minimumMemoryBytes)
@@ -58,13 +58,13 @@ struct OnboardingView: View {
                 ]
             ),
             Page(
-                hero: .symbol("checkmark", Palette.brand),
+                hero: .symbol("checkmark", .good),
                 title: localizer.t("onboarding.readyTitle"),
                 message: localizer.t("onboarding.readyMessage"),
                 items: [
-                    Item(systemImage: "leaf.fill", color: Palette.brand, title: localizer.t("onboarding.menuBarTitle"), detail: localizer.t("onboarding.menuBarDetail")),
-                    Item(systemImage: "macwindow", color: Palette.appMemory, title: localizer.t("onboarding.mainWindowTitle"), detail: localizer.t("onboarding.mainWindowDetail")),
-                    Item(systemImage: "slider.horizontal.3", color: Palette.idleTime, title: localizer.t("onboarding.defaultsTitle"), detail: localizer.t(
+                    Item(systemImage: "leaf.fill", tone: .good, title: localizer.t("onboarding.menuBarTitle"), detail: localizer.t("onboarding.menuBarDetail")),
+                    Item(systemImage: "macwindow", tone: .accent, title: localizer.t("onboarding.mainWindowTitle"), detail: localizer.t("onboarding.mainWindowDetail")),
+                    Item(systemImage: "slider.horizontal.3", tone: .neutral, title: localizer.t("onboarding.defaultsTitle"), detail: localizer.t(
                         "onboarding.defaultsDetail",
                         Self.minutes(MemoryPolicyDefaults.minimumBackgroundDuration),
                         ByteFormatter.memory(MemoryPolicyDefaults.defaultSwapLimitBytes),
@@ -103,85 +103,88 @@ struct OnboardingView: View {
             bottomBar
         }
         .frame(width: Self.size.width, height: Self.size.height)
-        .background(
-            LinearGradient(
-                colors: [Palette.brand.opacity(0.10), Color(nsColor: .windowBackgroundColor)],
-                startPoint: .top,
-                endPoint: .center
-            )
-        )
+        .background(Palette.window)
+        // 窗口内容铺到标题栏下面，不忽略安全区的话整页会下移，底部按钮被裁掉。
+        .ignoresSafeArea()
     }
 
     private func pageView(_ page: Page) -> some View {
-        VStack(spacing: 20) {
+        VStack(spacing: 16) {
             heroView(page.hero)
 
             VStack(spacing: 8) {
                 Text(page.title)
-                    .font(.system(size: 26, weight: .bold))
+                    .font(.ui(.number, .bold))
+                    .foregroundStyle(Palette.textPrimary)
                 Text(page.message)
-                    .font(.body)
-                    .foregroundStyle(.secondary)
+                    .font(.ui(.body))
+                    .foregroundStyle(Palette.textSecondary)
                     .multilineTextAlignment(.center)
                     .fixedSize(horizontal: false, vertical: true)
             }
             .frame(maxWidth: 540)
 
-            VStack(alignment: .leading, spacing: 14) {
+            VStack(alignment: .leading, spacing: 12) {
                 ForEach(Array(page.items.enumerated()), id: \.offset) { _, item in
-                    HStack(alignment: .top, spacing: 12) {
-                        TintedIcon(systemImage: item.systemImage, color: item.color, size: 32)
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(item.title)
-                                .font(.callout.weight(.semibold))
-                            Text(item.detail)
-                                .font(.callout)
-                                .foregroundStyle(.secondary)
-                                .fixedSize(horizontal: false, vertical: true)
-                        }
-                    }
+                    itemRow(item)
                 }
             }
-            .frame(maxWidth: 520, alignment: .leading)
-
-            Spacer(minLength: 0)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .card()
+            .frame(maxWidth: 560)
         }
-        .padding(.top, 44)
+        .padding(.top, 36)
         .padding(.horizontal, 48)
+        .frame(maxHeight: .infinity, alignment: .top)
+    }
+
+    private func itemRow(_ item: Item) -> some View {
+        HStack(spacing: 12) {
+            TintedIcon(systemImage: item.systemImage, tone: item.tone)
+            VStack(alignment: .leading, spacing: 2) {
+                Text(item.title)
+                    .font(.ui(.body, .semibold))
+                    .foregroundStyle(Palette.textPrimary)
+                Text(item.detail)
+                    .font(.ui(.caption))
+                    .foregroundStyle(Palette.textSecondary)
+                    .fixedSize(horizontal: false, vertical: true)
+            }
+        }
     }
 
     @ViewBuilder
     private func heroView(_ hero: Hero) -> some View {
         switch hero {
         case .leaf:
-            ZStack {
-                Circle()
-                    .fill(Palette.brand.opacity(0.14))
-                LeafMark(size: 50)
+            heroTile(fill: Tone.good.fill) {
+                LeafMark(size: 36)
             }
-            .frame(width: 84, height: 84)
-        case .symbol(let systemImage, let color):
-            ZStack {
-                Circle()
-                    .fill(color.opacity(0.14))
+        case .symbol(let systemImage, let tone):
+            heroTile(fill: tone.fill) {
                 Image(systemName: systemImage)
-                    .font(.system(size: 34, weight: .semibold))
-                    .foregroundStyle(color)
+                    .font(.system(size: 24, weight: .semibold))
+                    .foregroundStyle(tone.mark)
             }
-            .frame(width: 84, height: 84)
         }
     }
 
+    private func heroTile<Icon: View>(fill: Color, @ViewBuilder icon: () -> Icon) -> some View {
+        icon()
+            .frame(width: 56, height: 56)
+            .background(fill, in: RoundedRectangle(cornerRadius: Radius.panel, style: .continuous))
+    }
+
     private var bottomBar: some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 8) {
             HStack(spacing: 6) {
                 ForEach(pages.indices, id: \.self) { index in
                     Capsule()
-                        .fill(index == pageIndex ? Palette.brand : Color.primary.opacity(0.15))
-                        .frame(width: index == pageIndex ? 18 : 7, height: 7)
+                        .fill(index == pageIndex ? Palette.accent : Palette.track)
+                        .frame(width: index == pageIndex ? 18 : 6, height: 6)
                 }
             }
-            .animation(.easeOut(duration: 0.2), value: pageIndex)
+            .animation(.easeOut(duration: 0.18), value: pageIndex)
 
             Spacer()
 
@@ -189,7 +192,7 @@ struct OnboardingView: View {
                 Button(localizer.t("onboarding.back")) {
                     move(by: -1)
                 }
-                .controlSize(.large)
+                .buttonStyle(CapsuleButtonStyle())
                 .keyboardShortcut(.leftArrow, modifiers: [])
             }
 
@@ -200,13 +203,11 @@ struct OnboardingView: View {
                     move(by: 1)
                 }
             }
-            .buttonStyle(.borderedProminent)
-            .tint(Palette.brand)
-            .controlSize(.large)
+            .buttonStyle(CapsuleButtonStyle(role: .primary))
             .keyboardShortcut(.defaultAction)
         }
-        .padding(.horizontal, 28)
-        .padding(.vertical, 20)
+        .padding(.horizontal, 24)
+        .padding(.vertical, 16)
     }
 
     private func move(by offset: Int) {

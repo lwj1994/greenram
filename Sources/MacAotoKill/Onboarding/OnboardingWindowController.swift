@@ -31,6 +31,7 @@ final class OnboardingWindowController: NSWindowController, NSWindowDelegate {
         window.titleVisibility = .hidden
         window.title = AppIdentity.name
         window.isMovableByWindowBackground = true
+        window.backgroundColor = .appWindow
         window.isReleasedWhenClosed = false
         super.init(window: window)
         window.delegate = self

@@ -22,54 +22,53 @@ struct SystemProcessesPage: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 16) {
-                PageHeader(
-                    title: localizer.t("systemProcesses.title"),
-                    subtitle: state.systemProcesses.map {
-                        localizer.t("systemProcesses.subtitle", $0.processes.count, ByteFormatter.memory($0.totalMemoryBytes))
-                    }
-                ) {
-                    SearchField(text: $searchText, prompt: localizer.t("systemProcesses.search"))
-                        .frame(width: 240)
-                }
+        PageScaffold(title: localizer.t("systemProcesses.title")) {
+            SearchField(text: $searchText, prompt: localizer.t("systemProcesses.search"))
+                .frame(width: 240)
+        } content: {
+            if let summary = state.systemProcesses {
+                InfoBanner(
+                    text: localizer.t("systemProcesses.subtitle", summary.processes.count, ByteFormatter.memory(summary.totalMemoryBytes))
+                )
+                treemapCard(summary)
+                processList(summary)
+            } else {
+                SystemProcessesLoadingView(localizer: localizer)
+            }
+        }
+    }
 
-                if let summary = state.systemProcesses {
-                    VStack(alignment: .leading, spacing: 12) {
-                        HStack {
-                            Spacer()
-                            SystemProcessTreemapLegend(localizer: localizer)
-                        }
-                        SystemProcessTreemapView(
-                            processes: summary.processes,
-                            suspectedLeakPIDs: state.suspectedLeakPIDs,
-                            localizer: localizer,
-                            viewModel: viewModel,
-                            onSelect: { process in searchText = process.map { String($0.pid) } ?? "" }
-                        )
-                        .frame(height: 280)
-                    }
-                    .card(padding: 18)
+    private func treemapCard(_ summary: SystemProcessSummary) -> some View {
+        VStack(alignment: .trailing, spacing: 12) {
+            SystemProcessTreemapLegend(localizer: localizer)
+            SystemProcessTreemapView(
+                processes: summary.processes,
+                suspectedLeakPIDs: state.suspectedLeakPIDs,
+                localizer: localizer,
+                viewModel: viewModel,
+                onSelect: { process in searchText = process.map { String($0.pid) } ?? "" }
+            )
+            .frame(height: 280)
+        }
+        .card()
+    }
 
-                    let processes = filtered(summary.processes)
-                    let maxMemoryBytes = summary.processes.first?.memoryBytes ?? 0
-                    LazyVStack(spacing: 6) {
-                        ForEach(processes) { process in
-                            SystemProcessRow(
-                                process: process,
-                                isSuspectedLeak: state.suspectedLeakPIDs.contains(process.pid),
-                                maxMemoryBytes: maxMemoryBytes,
-                                localizer: localizer,
-                                viewModel: viewModel
-                            )
-                        }
-                    }
-                } else {
-                    SystemProcessesLoadingView(localizer: localizer)
+    @ViewBuilder
+    private func processList(_ summary: SystemProcessSummary) -> some View {
+        let processes = filtered(summary.processes)
+        if !processes.isEmpty {
+            LazyVStack(spacing: 0) {
+                ForEach(processes) { process in
+                    SystemProcessRow(
+                        process: process,
+                        isSuspectedLeak: state.suspectedLeakPIDs.contains(process.pid),
+                        maxMemoryBytes: summary.processes.first?.memoryBytes ?? 0,
+                        localizer: localizer,
+                        viewModel: viewModel
+                    )
                 }
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 24)
+            .card(padding: 8)
         }
     }
 
@@ -84,31 +83,35 @@ struct SystemProcessesPage: View {
 
 /// 概览页的系统进程卡片：平铺图，点击进入系统进程页。
 struct SystemProcessesCard: View {
+    let state: DashboardState
+    /// 只用来触发操作。要显示的数据按值传进来：引用一直不变，SwiftUI 会认为卡片没变而不重绘。
     let viewModel: DashboardViewModel
-    let localizer: Localizer
 
-    private var state: DashboardState {
-        viewModel.state
+    private var localizer: Localizer {
+        state.localizer
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            HStack(alignment: .firstTextBaseline) {
-                CardTitle(
-                    title: localizer.t("systemProcesses.title"),
-                    subtitle: state.systemProcesses.map {
-                        localizer.t("systemProcesses.cardHint", $0.processes.count, ByteFormatter.memory($0.totalMemoryBytes))
-                    }
-                )
-                Spacer()
-                SystemProcessTreemapLegend(localizer: localizer)
-                Button {
-                    viewModel.select(.systemProcesses)
-                } label: {
-                    Label(localizer.t("systemProcesses.showAll"), systemImage: "chevron.right")
-                        .labelStyle(.titleAndIcon)
+        VStack(alignment: .leading, spacing: 12) {
+            CardHeader(
+                title: localizer.t("systemProcesses.title"),
+                subtitle: state.systemProcesses.map {
+                    localizer.t("systemProcesses.cardHint", $0.processes.count, ByteFormatter.memory($0.totalMemoryBytes))
                 }
-                .buttonStyle(.borderless)
+            ) {
+                HStack(spacing: 16) {
+                    SystemProcessTreemapLegend(localizer: localizer)
+                    Button {
+                        viewModel.select(.systemProcesses)
+                    } label: {
+                        HStack(spacing: 2) {
+                            Text(localizer.t("systemProcesses.showAll"))
+                            Image(systemName: "chevron.right")
+                                .font(.system(size: 9, weight: .semibold))
+                        }
+                    }
+                    .buttonStyle(TextButtonStyle())
+                }
             }
 
             if let summary = state.systemProcesses {
@@ -124,7 +127,7 @@ struct SystemProcessesCard: View {
                 SystemProcessesLoadingView(localizer: localizer)
             }
         }
-        .card(padding: 18)
+        .card()
     }
 }
 
@@ -136,14 +139,15 @@ private struct SystemProcessesLoadingView: View {
             ProgressView()
                 .controlSize(.small)
             Text(localizer.t("systemProcesses.loading"))
-                .foregroundStyle(.secondary)
+                .font(.ui(.caption))
+                .foregroundStyle(Palette.textSecondary)
         }
         .frame(maxWidth: .infinity)
         .padding(.vertical, 24)
     }
 }
 
-struct SystemProcessRow: View {
+private struct SystemProcessRow: View {
     let process: SystemProcessUsage
     let isSuspectedLeak: Bool
     let maxMemoryBytes: UInt64
@@ -153,59 +157,33 @@ struct SystemProcessRow: View {
     @State private var isHovered = false
 
     var body: some View {
-        HStack(spacing: 12) {
+        UsageRow(
+            title: process.name,
+            detail: detailLine,
+            memoryBytes: process.memoryBytes,
+            maxMemoryBytes: maxMemoryBytes,
+            tone: isSuspectedLeak ? .critical : .accent
+        ) {
             TintedIcon(
                 systemImage: process.isRoot ? "lock.fill" : "gearshape.fill",
-                color: isSuspectedLeak ? Palette.critical : .secondary,
-                size: 26
+                tone: isSuspectedLeak ? .critical : .neutral,
+                size: 28
             )
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 6) {
-                    Text(process.name)
-                        .font(.body.weight(.medium))
-                        .lineLimit(1)
-                        .truncationMode(.middle)
-                    if isSuspectedLeak {
-                        StatusBadge(
-                            title: localizer.t("systemProcesses.suspectedLeak"),
-                            systemImage: "exclamationmark.triangle.fill",
-                            color: Palette.critical
-                        )
-                    }
-                }
-                Text(detailLine)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Spacer(minLength: 12)
-
-            VStack(alignment: .trailing, spacing: 5) {
-                Text(ByteFormatter.memory(process.memoryBytes))
-                    .font(.system(.body, design: .rounded).weight(.semibold))
-                    .monospacedDigit()
-                    .foregroundStyle(isSuspectedLeak ? Palette.critical : .primary)
-                MeterBar(
-                    progress: maxMemoryBytes > 0 ? Double(process.memoryBytes) / Double(maxMemoryBytes) : 0,
-                    color: isSuspectedLeak ? Palette.critical : Palette.appMemory,
-                    height: 4
+        } badges: {
+            if isSuspectedLeak {
+                StatusBadge(
+                    title: localizer.t("systemProcesses.suspectedLeak"),
+                    systemImage: "exclamationmark.triangle.fill",
+                    tone: .critical
                 )
-                .frame(width: 140)
             }
+        } trailing: {
+            EmptyView()
         }
-        .padding(.horizontal, 12)
-        .padding(.vertical, 8)
         .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(Palette.cardFill)
+            isHovered ? Palette.hover : .clear,
+            in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
         )
-        .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(isHovered ? Color.primary.opacity(0.14) : Palette.hairline, lineWidth: 1)
-        }
         .contentShape(Rectangle())
         .onHover { isHovered = $0 }
         .help(process.entry.executablePath ?? process.name)

@@ -48,54 +48,16 @@ struct AppsPage: View {
 
     var body: some View {
         ScrollViewReader { proxy in
-            ScrollView {
-                VStack(alignment: .leading, spacing: 16) {
-                    PageHeader(
-                        title: localizer.t("menu.backgroundApps"),
-                        subtitle: localizer.t("apps.subtitle", state.apps.count, ByteFormatter.memory(state.totalAppMemoryBytes))
-                    ) {
-                        CleanNowButton(viewModel: viewModel, localizer: localizer)
-                    }
-
-                    HStack(spacing: 12) {
-                        Picker("", selection: $filter) {
-                            ForEach(Filter.allCases, id: \.self) { filter in
-                                Text(title(for: filter)).tag(filter)
-                            }
-                        }
-                        .pickerStyle(.segmented)
-                        .labelsHidden()
-                        .fixedSize()
-
-                        Spacer()
-
-                        SearchField(text: $searchText, prompt: localizer.t("apps.search"))
-                            .frame(width: 240)
-                    }
-
-                    let apps = filteredApps
-                    let maxMemoryBytes = state.apps.map(\.memoryBytes).max() ?? 0
-                    if apps.isEmpty {
-                        emptyState
-                    } else {
-                        LazyVStack(spacing: 8) {
-                            ForEach(apps) { app in
-                                AppRow(
-                                    app: app,
-                                    maxMemoryBytes: maxMemoryBytes,
-                                    isExpanded: expandedPIDs.contains(app.pid),
-                                    isHighlighted: highlightedPID == app.pid,
-                                    localizer: localizer,
-                                    viewModel: viewModel,
-                                    onToggleExpanded: { toggleExpanded(app.pid) }
-                                )
-                                .id(app.pid)
-                            }
-                        }
-                    }
+            PageScaffold(title: localizer.t("menu.backgroundApps")) {
+                CleanNowButton(viewModel: viewModel, localizer: localizer)
+            } content: {
+                HStack(spacing: 12) {
+                    SegmentedControl(values: Filter.allCases, selection: $filter, title: title(for:))
+                    Spacer(minLength: 0)
+                    SearchField(text: $searchText, prompt: localizer.t("apps.search"))
+                        .frame(width: 240)
                 }
-                .padding(.horizontal, 28)
-                .padding(.vertical, 24)
+                appList(filteredApps)
             }
             .onAppear {
                 focusRequestedApp(proxy)
@@ -106,16 +68,35 @@ struct AppsPage: View {
         }
     }
 
-    private var emptyState: some View {
-        VStack(spacing: 10) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 28, weight: .light))
-                .foregroundStyle(.tertiary)
-            Text(localizer.t("apps.empty"))
-                .foregroundStyle(.secondary)
+    private func appList(_ apps: [DashboardApp]) -> some View {
+        let maxMemoryBytes = state.apps.map(\.memoryBytes).max() ?? 0
+        return VStack(alignment: .leading, spacing: 4) {
+            Text(localizer.t("apps.subtitle", state.apps.count, ByteFormatter.memory(state.totalAppMemoryBytes)))
+                .font(.ui(.caption))
+                .foregroundStyle(Palette.textTertiary)
+                .padding(.horizontal, 8)
+                .padding(.top, 4)
+
+            if apps.isEmpty {
+                EmptyPlaceholder(systemImage: "magnifyingglass", title: localizer.t("apps.empty"))
+            } else {
+                LazyVStack(spacing: 0) {
+                    ForEach(apps) { app in
+                        AppRow(
+                            app: app,
+                            maxMemoryBytes: maxMemoryBytes,
+                            isExpanded: expandedPIDs.contains(app.pid),
+                            isHighlighted: highlightedPID == app.pid,
+                            localizer: localizer,
+                            viewModel: viewModel,
+                            onToggleExpanded: { toggleExpanded(app.pid) }
+                        )
+                        .id(app.pid)
+                    }
+                }
+            }
         }
-        .frame(maxWidth: .infinity)
-        .padding(.vertical, 60)
+        .card(padding: 8)
     }
 
     private func title(for filter: Filter) -> String {
@@ -176,94 +157,67 @@ private struct AppRow: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(spacing: 12) {
-                Image(systemName: "chevron.right")
-                    .font(.system(size: 10, weight: .bold))
-                    .foregroundStyle(.tertiary)
-                    .rotationEffect(.degrees(isExpanded ? 90 : 0))
-                    .opacity(hasChildren ? 1 : 0)
-                    .frame(width: 12)
-
-                AppIconView(bundleID: app.bundleID, pid: app.pid, size: 32)
-
-                VStack(alignment: .leading, spacing: 4) {
-                    HStack(spacing: 6) {
-                        Text(app.displayName)
-                            .font(.body.weight(.semibold))
-                            .lineLimit(1)
-                        StatusBadge(app.status, localizer: localizer)
-                        if app.isAutoQuit {
-                            StatusBadge(
-                                title: localizer.t("apps.filterAutoQuit"),
-                                systemImage: "power",
-                                color: Palette.autoQuit
-                            )
-                        }
+            summary
+                .contentShape(Rectangle())
+                .onTapGesture {
+                    if hasChildren {
+                        onToggleExpanded()
                     }
-                    Text(detailLine)
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                        .lineLimit(1)
                 }
-
-                Spacer(minLength: 12)
-
-                VStack(alignment: .trailing, spacing: 6) {
-                    Text(ByteFormatter.memory(app.memoryBytes))
-                        .font(.system(.body, design: .rounded).weight(.semibold))
-                        .monospacedDigit()
-                    MeterBar(
-                        progress: maxMemoryBytes > 0 ? Double(app.memoryBytes) / Double(maxMemoryBytes) : 0,
-                        color: Palette.appMemory,
-                        height: 4
-                    )
-                    .frame(width: 140)
-                }
-
-                Menu {
-                    AppRuleMenuItems(app: app, viewModel: viewModel, localizer: localizer)
-                } label: {
-                    Image(systemName: "ellipsis.circle")
-                        .font(.system(size: 15))
-                }
-                .menuStyle(.borderlessButton)
-                .menuIndicator(.hidden)
-                .fixedSize()
-                .disabled(app.isOwnApp)
-            }
-            .padding(.horizontal, 14)
-            .padding(.vertical, 10)
-            .contentShape(Rectangle())
-            .onTapGesture {
-                if hasChildren {
-                    onToggleExpanded()
-                }
-            }
 
             if isExpanded && hasChildren {
-                Divider()
-                    .padding(.leading, 70)
                 ChildProcessList(app: app, localizer: localizer)
-                    .padding(.leading, 70)
-                    .padding(.trailing, 14)
-                    .padding(.vertical, 10)
+                    // 与标题左对齐：行内边距 8 + 图标 28 + 间距 12。
+                    .padding(.leading, 48)
+                    .padding(.trailing, 8)
+                    .padding(.top, 4)
+                    .padding(.bottom, 12)
             }
         }
-        .background(
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .fill(isHighlighted ? Palette.brand.opacity(0.12) : Palette.cardFill)
-        )
-        .overlay {
-            RoundedRectangle(cornerRadius: 10, style: .continuous)
-                .strokeBorder(
-                    isHighlighted ? Palette.brand.opacity(0.5) : (isHovered ? Color.primary.opacity(0.14) : Palette.hairline),
-                    lineWidth: 1
-                )
-        }
+        .background(background, in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous))
         .onHover { isHovered = $0 }
         .contextMenu {
             AppRuleMenuItems(app: app, viewModel: viewModel, localizer: localizer)
         }
+    }
+
+    private var summary: some View {
+        UsageRow(
+            title: app.displayName,
+            detail: detailLine,
+            memoryBytes: app.memoryBytes,
+            maxMemoryBytes: maxMemoryBytes
+        ) {
+            AppIconView(bundleID: app.bundleID, pid: app.pid, size: 28)
+        } badges: {
+            // 「监控中」是默认状态，说明行的计时已经说明，不再逐行挂标签。
+            if app.status != .waiting {
+                StatusBadge(app.status, localizer: localizer)
+            }
+            if app.isAutoQuit {
+                StatusBadge(title: localizer.t("apps.filterAutoQuit"), systemImage: "power", tone: .autoQuit)
+            }
+        } trailing: {
+            Image(systemName: "chevron.down")
+                .font(.system(size: 10, weight: .semibold))
+                .foregroundStyle(Palette.textTertiary)
+                .rotationEffect(.degrees(isExpanded ? 180 : 0))
+                .opacity(hasChildren ? 1 : 0)
+            Menu {
+                AppRuleMenuItems(app: app, viewModel: viewModel, localizer: localizer)
+            } label: {
+                Image(systemName: "ellipsis")
+            }
+            .menuStyle(.borderlessButton)
+            .menuIndicator(.hidden)
+            .fixedSize()
+            .disabled(app.isOwnApp)
+        }
+    }
+
+    private var background: Color {
+        if isHighlighted { return Tone.accent.fill }
+        return isHovered ? Palette.hover : .clear
     }
 
     private var detailLine: String {
@@ -309,31 +263,32 @@ private struct ChildProcessList: View {
     private let visibleLimit = 15
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 7) {
+        VStack(alignment: .leading, spacing: 8) {
             Text(localizer.t("apps.childProcesses", app.childProcessCount, ByteFormatter.memory(app.childMemoryBytes)))
-                .font(.caption.weight(.medium))
-                .foregroundStyle(.secondary)
+                .font(.ui(.caption, .semibold))
+                .foregroundStyle(Palette.textSecondary)
 
             ForEach(app.children.prefix(visibleLimit), id: \.label) { summary in
                 HStack(spacing: 8) {
                     Image(systemName: "terminal")
                         .font(.system(size: 10))
-                        .foregroundStyle(.tertiary)
+                        .foregroundStyle(Palette.textTertiary)
                     Text(summary.processCount > 1 ? "\(summary.label) ×\(summary.processCount)" : summary.label)
-                        .font(.system(.caption, design: .monospaced))
+                        .font(.system(size: TextSize.caption.rawValue, design: .monospaced))
+                        .foregroundStyle(Palette.textSecondary)
                         .lineLimit(1)
                         .truncationMode(.middle)
                     if summary.cleanableCount > 0 {
                         StatusBadge(
                             title: localizer.t("menu.childProcessCleanable", summary.cleanableCount),
                             systemImage: "moon.zzz.fill",
-                            color: Palette.autoQuit
+                            tone: .autoQuit
                         )
                     }
                     Spacer(minLength: 8)
                     Text(ByteFormatter.memory(summary.memoryBytes))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
+                        .font(.ui(.caption, .medium))
+                        .foregroundStyle(Palette.textSecondary)
                         .monospacedDigit()
                 }
             }
@@ -347,40 +302,9 @@ private struct ChildProcessList: View {
                         ByteFormatter.memory(hidden.reduce(0) { $0 + $1.memoryBytes })
                     )
                 )
-                .font(.caption)
-                .foregroundStyle(.tertiary)
+                .font(.ui(.caption))
+                .foregroundStyle(Palette.textTertiary)
             }
-        }
-    }
-}
-
-struct SearchField: View {
-    @Binding var text: String
-    let prompt: String
-
-    var body: some View {
-        HStack(spacing: 6) {
-            Image(systemName: "magnifyingglass")
-                .font(.system(size: 12))
-                .foregroundStyle(.secondary)
-            TextField(prompt, text: $text)
-                .textFieldStyle(.plain)
-            if !text.isEmpty {
-                Button {
-                    text = ""
-                } label: {
-                    Image(systemName: "xmark.circle.fill")
-                        .foregroundStyle(.tertiary)
-                }
-                .buttonStyle(.plain)
-            }
-        }
-        .padding(.horizontal, 9)
-        .padding(.vertical, 6)
-        .background(Palette.cardFill, in: RoundedRectangle(cornerRadius: 8, style: .continuous))
-        .overlay {
-            RoundedRectangle(cornerRadius: 8, style: .continuous)
-                .strokeBorder(Palette.hairline, lineWidth: 1)
         }
     }
 }

@@ -30,9 +30,13 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
             backing: .buffered,
             defer: false
         )
+        // 空工具栏只为拿到 52pt 的 unified 标题栏，红绿灯才会在页面标题条里垂直居中。
+        window.toolbar = NSToolbar()
+        window.toolbarStyle = .unified
         window.titlebarAppearsTransparent = true
         window.titleVisibility = .hidden
         window.title = AppIdentity.name
+        window.backgroundColor = .appWindow
         window.isReleasedWhenClosed = false
         window.collectionBehavior.insert(.fullScreenPrimary)
         super.init(window: window)
@@ -65,8 +69,19 @@ final class MainWindowController: NSWindowController, NSWindowDelegate {
     func show() {
         showWindow(nil)
         window?.makeKeyAndOrderFront(nil)
+        // 窗口上屏时系统会选中页面上的第一个输入框。直接打开到设置页时，误按键就改了阈值。
+        window?.makeFirstResponder(nil)
         NSApp.activate(ignoringOtherApps: true)
         onVisibilityChange()
+    }
+
+    /// 全屏时工具栏默认固定在屏幕顶部，会盖住页面标题条；让它跟菜单栏一起自动隐藏。
+    /// `.autoHideToolbar` 必须和 `.fullScreen`、`.autoHideMenuBar` 一起给，否则系统会抛异常。
+    func window(
+        _ window: NSWindow,
+        willUseFullScreenPresentationOptions proposedOptions: NSApplication.PresentationOptions
+    ) -> NSApplication.PresentationOptions {
+        [.fullScreen, .autoHideMenuBar, .autoHideDock, .autoHideToolbar]
     }
 
     func windowWillClose(_ notification: Notification) {

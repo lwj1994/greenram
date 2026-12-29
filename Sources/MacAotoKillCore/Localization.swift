@@ -559,13 +559,13 @@ public struct Localizer: Equatable {
             .de: "Updates",
             .fr: "Mises à jour"
         ],
-        "settings.about": [
-            .en: "About",
-            .zhHans: "关于",
-            .zhHant: "關於",
-            .ja: "情報",
-            .de: "Info",
-            .fr: "À propos"
+        "settings.general": [
+            .en: "General",
+            .zhHans: "通用",
+            .zhHant: "一般",
+            .ja: "一般",
+            .de: "Allgemein",
+            .fr: "Général"
         ],
         "settings.version": [
             .en: "Version",
@@ -1406,6 +1406,38 @@ public struct Localizer: Equatable {
             .ja: "%d 個のアプリ · %@ に更新",
             .de: "%d Apps · aktualisiert um %@",
             .fr: "%d apps · mis à jour à %@"
+        ],
+        "overview.statusNormal": [
+            .en: "Memory is within limits",
+            .zhHans: "内存未超限",
+            .zhHant: "記憶體未超限",
+            .ja: "メモリは範囲内です",
+            .de: "Speicher im Limit",
+            .fr: "Mémoire dans la limite"
+        ],
+        "overview.statusExceeded": [
+            .en: "Memory is over the limit",
+            .zhHans: "内存已超限",
+            .zhHant: "記憶體已超限",
+            .ja: "メモリが上限を超えています",
+            .de: "Speicherlimit überschritten",
+            .fr: "Limite de mémoire dépassée"
+        ],
+        "overview.uptime": [
+            .en: "Up %@",
+            .zhHans: "已运行 %@",
+            .zhHant: "已開機 %@",
+            .ja: "起動から %@",
+            .de: "Läuft seit %@",
+            .fr: "Actif depuis %@"
+        ],
+        "overview.historyRange": [
+            .en: "Last %@",
+            .zhHans: "最近 %@",
+            .zhHant: "最近 %@",
+            .ja: "直近 %@",
+            .de: "Letzte %@",
+            .fr: "Dernières %@"
         ],
         "overview.ramUsedPercent": [
             .en: "%@ in use",
