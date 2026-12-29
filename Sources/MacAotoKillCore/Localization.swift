@@ -2247,6 +2247,14 @@ public struct Localizer: Equatable {
             .de: "GreenRAM möchte den Systemprozess %@ beenden, der vermutlich Speicher verliert (%@).",
             .fr: "GreenRAM veut arrêter le processus système %@, qui semble perdre de la mémoire (%@)."
         ],
+        "systemProcesses.adminPromptDetails": [
+            .en: "macOS will ask for an administrator password next. The system may restart this process and it may grow again. GreenRAM won’t ask again for 24 hours.",
+            .zhHans: "接下来 macOS 会要求输入管理员密码。结束后系统可能会重新启动它，内存也可能再涨；24 小时内不会再为它弹窗。",
+            .zhHant: "接下來 macOS 會要求輸入管理員密碼。結束後系統可能會重新啟動它，記憶體也可能再漲；24 小時內不會再為它彈窗。",
+            .ja: "続けると、macOS が管理者パスワードを求めます。終了後にシステムが再起動し、メモリが再び増えることがあります。今後 24 時間、このプロセスについては確認しません。",
+            .de: "macOS fragt als Nächstes nach einem Administratorkennwort. Der Prozess kann neu starten und wieder wachsen. GreenRAM fragt 24 Stunden lang nicht erneut.",
+            .fr: "macOS va demander un mot de passe administrateur. Ce processus peut redémarrer et grossir de nouveau. GreenRAM ne redemandera pas pendant 24 heures."
+        ],
         "event.systemMemoryLeakTerminating": [
             .en: "%@ (PID %d) looks like it is leaking memory: %@, up %@ within an hour. Ending it automatically.",
             .zhHans: "%@（PID %d）疑似内存泄漏：%@，1 小时内增长 %@，自动结束。",
@@ -2262,6 +2270,14 @@ public struct Localizer: Equatable {
             .ja: "%@（PID %d）にメモリリークの疑い：%@、1 時間で %@ 増加。システムプロセスではないため自動終了していません。システムプロセスページで右クリックして終了できます。",
             .de: "%@ (PID %d) verliert vermutlich Speicher: %@, %@ mehr innerhalb einer Stunde. Kein Systemprozess, daher nicht beendet; per Rechtsklick unter Systemprozesse beenden.",
             .fr: "%@ (PID %d) semble perdre de la mémoire : %@, +%@ en une heure. Ce n’est pas un processus système, il n’a pas été arrêté ; clic droit dans Processus système pour le quitter."
+        ],
+        "event.systemMemoryLeakPromptSkipped": [
+            .en: "%@ (PID %d) looks like it is leaking memory: %@, up %@ within an hour. Already asked in the last 24 hours, so only flagged; right-click it in System Processes to quit it.",
+            .zhHans: "%@（PID %d）疑似内存泄漏：%@，1 小时内增长 %@。24 小时内已经弹过窗，本次只标记，可在系统进程页右键结束。",
+            .zhHant: "%@（PID %d）疑似記憶體洩漏：%@，1 小時內增長 %@。24 小時內已經彈過窗，本次只標記，可在系統行程頁按右鍵結束。",
+            .ja: "%@（PID %d）にメモリリークの疑い：%@、1 時間で %@ 増加。24 時間以内に確認済みのため、今回は終了していません。システムプロセスページで右クリックして終了できます。",
+            .de: "%@ (PID %d) verliert vermutlich Speicher: %@, %@ mehr innerhalb einer Stunde. In den letzten 24 Stunden bereits gefragt, daher nur markiert; Beenden per Rechtsklick.",
+            .fr: "%@ (PID %d) semble perdre de la mémoire : %@, +%@ en une heure. Déjà demandé ces dernières 24 heures, donc seulement signalé ; clic droit pour le quitter."
         ],
         "event.systemProcessTerminateCancelled": [
             .en: "Cancelled ending system process %@.",
