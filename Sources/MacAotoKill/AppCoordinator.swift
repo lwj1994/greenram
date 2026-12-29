@@ -363,8 +363,8 @@ final class AppCoordinator: NSObject, DashboardActions {
 
     // MARK: - 系统进程
 
-    /// 疑似泄漏的 Apple 系统进程自动结束：当前用户的直接结束，root 的弹管理员密码框（一次一个）。
-    /// 其他进程（开发工具的 JVM、虚拟机等）只记事件和标记，由用户右键结束。每个进程只处理一次。
+    /// 疑似泄漏的 Apple 系统进程自动结束：当前用户的直接结束，root 的弹管理员密码框（一次一个，同一服务 24 小时内只弹一次）。
+    /// 其他进程（开发工具的 JVM、虚拟机等）和 24 小时内弹过的服务只记事件和标记，由用户右键结束。每个进程只处理一次。
     private func handleMemoryLeaks(in summary: SystemProcessSummary) {
         for suspect in memoryLeakDetector.unhandledSuspects(in: summary) {
             let process = suspect.process
@@ -377,19 +377,39 @@ final class AppCoordinator: NSObject, DashboardActions {
                 continue
             }
 
-            let needsPassword = process.entry.userID != getuid()
-            if needsPassword && isAwaitingAdminPassword { continue }
+            if process.entry.userID != getuid(), let path = process.entry.executablePath {
+                guard settingsStore.canPromptForAdminPassword(executablePath: path) else {
+                    memoryLeakDetector.markHandled(suspect)
+                    eventLog.append(localizer.t(
+                        "event.systemMemoryLeakPromptSkipped",
+                        process.name, Int(process.pid), memory, growth
+                    ))
+                    continue
+                }
+                // 采样后进程可能已经退出，此时不会弹窗，不能占用 24 小时内的这一次。
+                if isAwaitingAdminPassword || !ProcessTreeSnapshot.isRunning(process.entry) { continue }
+                settingsStore.recordAdminPasswordPrompt(executablePath: path)
+            }
             memoryLeakDetector.markHandled(suspect)
             eventLog.append(localizer.t("event.systemMemoryLeakTerminating", process.name, Int(process.pid), memory, growth))
             terminateSystemProcess(
                 process.entry,
                 name: process.name,
-                adminPrompt: localizer.t("systemProcesses.adminPrompt", process.name, memory)
+                adminPrompt: SystemProcessAdminPrompt(
+                    message: localizer.t("systemProcesses.adminPrompt", process.name, memory),
+                    details: localizer.t("systemProcesses.adminPromptDetails"),
+                    continueTitle: localizer.t("onboarding.continue"),
+                    cancelTitle: localizer.t("settings.cancel")
+                )
             )
         }
     }
 
-    private func terminateSystemProcess(_ entry: ProcessTreeEntry, name: String, adminPrompt: String? = nil) {
+    private func terminateSystemProcess(
+        _ entry: ProcessTreeEntry,
+        name: String,
+        adminPrompt: SystemProcessAdminPrompt? = nil
+    ) {
         let needsPassword = entry.userID != getuid()
         if needsPassword {
             isAwaitingAdminPassword = true

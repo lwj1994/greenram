@@ -62,6 +62,22 @@ public enum SystemProcessTermination: Equatable {
     case failed(String)
 }
 
+/// GreenRAM 主动结束需要密码的进程时，在密码框之前先弹的说明。
+/// macOS 27 的密码框不显示脚本传入的提示文字，只靠密码框看不出要结束哪个进程。
+public struct SystemProcessAdminPrompt: Equatable, Sendable {
+    public let message: String
+    public let details: String
+    public let continueTitle: String
+    public let cancelTitle: String
+
+    public init(message: String, details: String, continueTitle: String, cancelTitle: String) {
+        self.message = message
+        self.details = details
+        self.continueTitle = continueTitle
+        self.cancelTitle = cancelTitle
+    }
+}
+
 public enum SystemProcessTerminator {
     /// 结束后会导致登出、死机或系统功能整体失效的进程（可执行文件名）。
     public static let protectedNames: Set<String> = [
@@ -82,8 +98,12 @@ public enum SystemProcessTerminator {
     ///
     /// 提权由 Apple 签名的 `/usr/bin/osascript` 发起：进程内的 NSAppleScript 会让 authd 校验 GreenRAM 自己的签名，
     /// ad-hoc 签名的开发版会直接 "Authorization failed"。输入密码期间 pid 可能被复用，所以 root shell 里先核对
-    /// 可执行文件名再 kill（`ps` 对部分进程只给相对名，不比完整路径）。`adminPrompt` 显示在密码框里，说明为什么要密码。会阻塞到用户处理完密码框，不要在主线程调用。
-    public static func terminate(_ entry: ProcessTreeEntry, adminPrompt: String? = nil) -> SystemProcessTermination {
+    /// 可执行文件名再 kill（`ps` 对部分进程只给相对名，不比完整路径）。传了 `adminPrompt` 时先弹说明，用户点继续才弹密码框。
+    /// 会阻塞到用户处理完弹窗，不要在主线程调用。
+    public static func terminate(
+        _ entry: ProcessTreeEntry,
+        adminPrompt: SystemProcessAdminPrompt? = nil
+    ) -> SystemProcessTermination {
         guard !isProtected(entry) else {
             return .failed("protected system process")
         }
@@ -106,6 +126,9 @@ public enum SystemProcessTerminator {
             "-e", #"set thePID to item 1 of argv"#,
             "-e", #"set theCommand to "test \"$(/usr/bin/basename \"$(/bin/ps -p " & thePID & " -o comm=)\")\" = " & quoted form of (item 2 of argv) & " && /bin/kill -9 " & thePID"#,
             "-e", #"if (count of argv) > 2 then"#,
+            "-e", #"set theText to item 3 of argv & return & return & item 4 of argv"#,
+            "-e", #"set theButtons to {item 6 of argv, item 5 of argv}"#,
+            "-e", #"display dialog theText with title "GreenRAM" buttons theButtons default button 2 cancel button 1 with icon caution"#,
             "-e", #"do shell script theCommand with prompt (item 3 of argv) with administrator privileges"#,
             "-e", "else",
             "-e", #"do shell script theCommand with administrator privileges"#,
@@ -113,7 +136,7 @@ public enum SystemProcessTerminator {
             "-e", "end run",
             String(entry.pid),
             (executablePath as NSString).lastPathComponent
-        ] + (adminPrompt.map { [$0] } ?? [])
+        ] + (adminPrompt.map { [$0.message, $0.details, $0.continueTitle, $0.cancelTitle] } ?? [])
         let errorPipe = Pipe()
         process.standardOutput = FileHandle.nullDevice
         process.standardError = errorPipe
@@ -128,7 +151,7 @@ public enum SystemProcessTerminator {
 
         guard process.terminationStatus != 0 else { return .terminated }
         let message = String(decoding: errorData, as: UTF8.self).trimmingCharacters(in: .whitespacesAndNewlines)
-        // -128：用户在密码框点了取消。
+        // -128：用户在说明弹窗或密码框点了取消。
         return message.contains("(-128)") ? .cancelled : .failed(message)
     }
 }

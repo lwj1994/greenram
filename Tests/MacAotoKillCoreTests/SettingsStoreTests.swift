@@ -247,4 +247,47 @@ final class SettingsStoreTests: XCTestCase {
 
         XCTAssertTrue(SettingsStore(defaults: defaults).hasCompletedOnboarding)
     }
+
+    func testAdminPasswordPromptIsLimitedToOncePerServiceEvery24Hours() {
+        let suiteName = "milu.greenram.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let mdsStores = "/System/Library/Metadata.framework/Support/mds_stores"
+        let signpostReader = "/System/Library/PowerlogCore.framework/PerfPowerServicesSignpostReader"
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+        let hour: TimeInterval = 60 * 60
+
+        func canPrompt(_ store: SettingsStore, _ path: String, after seconds: TimeInterval) -> Bool {
+            store.canPromptForAdminPassword(executablePath: path, now: start.addingTimeInterval(seconds))
+        }
+
+        let store = SettingsStore(defaults: defaults)
+        XCTAssertTrue(canPrompt(store, mdsStores, after: 0))
+        store.recordAdminPasswordPrompt(executablePath: mdsStores, now: start)
+
+        // 重启 GreenRAM 后仍然有效；其他服务不受影响。
+        let relaunched = SettingsStore(defaults: defaults)
+        XCTAssertFalse(canPrompt(relaunched, mdsStores, after: 0))
+        XCTAssertFalse(canPrompt(relaunched, mdsStores, after: 24 * hour - 1))
+        XCTAssertTrue(canPrompt(relaunched, signpostReader, after: 0))
+        XCTAssertTrue(canPrompt(relaunched, mdsStores, after: 24 * hour))
+
+        // 记录另一个服务时不会丢掉还在 24 小时内的记录。
+        relaunched.recordAdminPasswordPrompt(executablePath: signpostReader, now: start.addingTimeInterval(hour))
+        XCTAssertFalse(canPrompt(relaunched, mdsStores, after: 2 * hour))
+        XCTAssertFalse(canPrompt(relaunched, signpostReader, after: 2 * hour))
+    }
+
+    func testAdminPasswordPromptIsAllowedAfterClockMovesBackwards() {
+        let suiteName = "milu.greenram.tests.\(UUID().uuidString)"
+        let defaults = UserDefaults(suiteName: suiteName)!
+        defer { defaults.removePersistentDomain(forName: suiteName) }
+        let start = Date(timeIntervalSince1970: 1_800_000_000)
+
+        let store = SettingsStore(defaults: defaults)
+        store.recordAdminPasswordPrompt(executablePath: "/usr/libexec/mds", now: start)
+
+        let earlier = start.addingTimeInterval(-60)
+        XCTAssertTrue(store.canPromptForAdminPassword(executablePath: "/usr/libexec/mds", now: earlier))
+    }
 }

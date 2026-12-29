@@ -16,6 +16,10 @@ public final class SettingsStore {
     private let lastPromptedUpdateVersionKey = "lastPromptedUpdateVersion"
     private let automaticUpdateReminderEnabledKey = "automaticUpdateReminderEnabled"
     private let hasCompletedOnboardingKey = "hasCompletedOnboarding"
+    private let adminPromptDatesByPathKey = "adminPromptDatesByPath"
+
+    /// 同一个系统服务两次自动弹管理员密码框的最小间隔。
+    public static let adminPromptInterval: TimeInterval = 24 * 60 * 60
 
     public convenience init() {
         self.init(defaults: AppDefaults.make())
@@ -241,6 +245,30 @@ public final class SettingsStore {
     public var hasCompletedOnboarding: Bool {
         get { defaults.bool(forKey: hasCompletedOnboardingKey) }
         set { defaults.set(newValue, forKey: hasCompletedOnboardingKey) }
+    }
+
+    /// 这个系统服务现在能不能自动弹管理员密码框。
+    ///
+    /// 按可执行文件路径计，不按 pid：服务被结束后 launchd 会用新 pid 重启它，内存可能很快又涨上来，按 pid 计会反复弹。
+    public func canPromptForAdminPassword(executablePath: String, now: Date = Date()) -> Bool {
+        guard let lastPromptAt = adminPromptDatesByPath[executablePath] else { return true }
+        return !isWithinAdminPromptInterval(lastPromptAt, now: now)
+    }
+
+    public func recordAdminPasswordPrompt(executablePath: String, now: Date = Date()) {
+        var dates = adminPromptDatesByPath.filter { isWithinAdminPromptInterval($0.value, now: now) }
+        dates[executablePath] = now
+        defaults.set(dates, forKey: adminPromptDatesByPathKey)
+    }
+
+    private var adminPromptDatesByPath: [String: Date] {
+        defaults.dictionary(forKey: adminPromptDatesByPathKey) as? [String: Date] ?? [:]
+    }
+
+    /// 记录时间晚于现在说明系统时间往回调过，按已过期处理，否则可能很久都不弹。
+    private func isWithinAdminPromptInterval(_ date: Date, now: Date) -> Bool {
+        let elapsed = now.timeIntervalSince(date)
+        return elapsed >= 0 && elapsed < Self.adminPromptInterval
     }
 
     public func resetMemoryPolicyDefaults() {
