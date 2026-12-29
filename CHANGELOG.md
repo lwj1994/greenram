@@ -4,7 +4,7 @@
 
 All notable GreenRAM release changes are recorded here.
 
-## Unreleased
+## v0.16.0 - 2026-12-29
 
 - Redesigned the whole UI in the style of [XStats](https://github.com/ysicing/XStats): a floating sidebar, borderless cards, capsule buttons, and one shared set of colors for light and dark mode. It covers the main window, the menu bar panel, settings, and the welcome guide. Cleanup rules are unchanged.
 - RAM and Swap now show a 10-minute trend in the main window, and RAM does in the menu bar panel. The panel also shows the memory composition.
