@@ -110,24 +110,9 @@ private struct TreemapTileView: View {
         size.width >= 150 && size.height >= 104
     }
 
-    private var fill: Color {
-        guard let app = tile.app else {
-            return Palette.neutralFill.opacity(isHovered ? 1.6 : 1)
-        }
-        switch app.status {
-        case .waiting:
-            return Color.primary.opacity(isHovered ? 0.12 : 0.07)
-        case .foreground:
-            return app.status.color.opacity(isHovered ? 0.26 : 0.16)
-        case .cleanable, .protected:
-            return app.status.color.opacity(isHovered ? 0.32 : 0.22)
-        }
-    }
-
     var body: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(fill)
+            TreemapTileBackground(tone: tile.app?.status.tone ?? .neutral, isHovered: isHovered)
 
             if size.width >= 64 && size.height >= 42 {
                 labels
@@ -148,16 +133,17 @@ private struct TreemapTileView: View {
                 } else if tile.app == nil {
                     Image(systemName: "square.grid.2x2")
                         .font(.system(size: 11, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.textSecondary)
                 }
                 Text(tile.app?.displayName ?? localizer.t("treemap.otherApps", tile.otherAppCount))
-                    .font(.system(size: isLarge ? 13 : 11, weight: .semibold))
+                    .font(.system(size: isLarge ? 14 : 12, weight: .semibold))
+                    .foregroundStyle(Palette.textPrimary)
                     .lineLimit(1)
             }
 
             Text(ByteFormatter.memory(tile.memoryBytes))
-                .font(.system(size: isLarge ? 12 : 10.5, weight: .medium, design: .rounded))
-                .foregroundStyle(.secondary)
+                .font(.system(size: isLarge ? 12 : 11, weight: .medium))
+                .foregroundStyle(Palette.textSecondary)
                 .monospacedDigit()
                 .lineLimit(1)
 
@@ -169,21 +155,28 @@ private struct TreemapTileView: View {
     }
 }
 
+/// 平铺块的底色：语义色的浅色块，悬停时加深。
+struct TreemapTileBackground: View {
+    let tone: Tone
+    let isHovered: Bool
+
+    var body: some View {
+        let shape = RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
+        shape
+            .fill(tone.fill)
+            .overlay { shape.fill(isHovered ? Palette.hover : .clear) }
+    }
+}
+
 struct TreemapLegend: View {
     let localizer: Localizer
 
     var body: some View {
-        HStack(spacing: 14) {
+        HStack(spacing: 12) {
             ForEach([AppCleanupStatus.cleanable, .protected, .foreground, .waiting], id: \.self) { status in
-                HStack(spacing: 5) {
-                    RoundedRectangle(cornerRadius: 2, style: .continuous)
-                        .fill(status == .waiting ? Color.primary.opacity(0.18) : status.color)
-                        .frame(width: 10, height: 10)
-                    Text(status.title(localizer))
-                        .font(.caption)
-                        .foregroundStyle(.secondary)
-                }
+                LegendItem(title: status.title(localizer), color: status.tone.mark)
             }
         }
+        .fixedSize()
     }
 }

@@ -31,259 +31,486 @@ struct SettingsView: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 22) {
-                pageHeader
+        pageContent
+            .onAppear {
+                viewModel.load()
+                viewModel.refreshMemory()
+            }
+            .alert(localizer.t("settings.resetConfirmTitle"), isPresented: resetConfirmationBinding) {
+                Button(localizer.t("settings.cancel"), role: .cancel) {}
+                Button(localizer.t("settings.resetConfirmButton"), role: .destructive) {
+                    viewModel.resetDefaults()
+                }
+            } message: {
+                Text(localizer.t("settings.resetConfirmMessage"))
+            }
+            .alert(localizer.t("settings.ruleBlockedByWhitelistTitle"), isPresented: blockedWhitelistedRuleBinding) {
+                Button(localizer.t("update.ok"), role: .cancel) {}
+            } message: {
+                Text(localizer.t("settings.ruleBlockedByWhitelistMessage", state.blockedWhitelistedRuleBundleID ?? ""))
+            }
+    }
 
-                switch page {
-                case .autoQuit:
-                    autoQuitSection
-                case .idleTimes:
-                    appIdleTimeSection
-                case .memoryLimits:
-                    appMemoryLimitSection
-                case .whitelist:
-                    whitelistSection
-                case .general:
-                    thresholdSection
-                    languageSection
-                    updateSection
-                    aboutSection
-                    logSection
-                    resetSection
+    @ViewBuilder
+    private var pageContent: some View {
+        switch page {
+        case .autoQuit:
+            autoQuitPage
+        case .idleTimes:
+            idleTimesPage
+        case .memoryLimits:
+            memoryLimitsPage
+        case .whitelist:
+            whitelistPage
+        case .general:
+            generalPage
+        }
+    }
+
+    // MARK: - 规则页
+
+    private var autoQuitPage: some View {
+        rulePage(
+            title: localizer.t("settings.autoQuitApps"),
+            hint: localizer.t("settings.autoQuitAppsHint"),
+            items: state.autoQuitItems,
+            emptyTitle: localizer.t("settings.noAutoQuitItems"),
+            newBundleID: newAutoQuitBundleIDBinding,
+            canAdd: viewModel.canAddAutoQuitBundleID,
+            onChoose: viewModel.chooseAutoQuitApplications,
+            onAdd: viewModel.addAutoQuitBundleID
+        ) { item in
+            appRow(
+                bundleID: item.bundleID,
+                displayName: item.displayName,
+                icon: item.icon,
+                removeHelp: localizer.t("settings.removeAutoQuitApp", item.bundleID),
+                onRemove: { viewModel.removeAutoQuitBundleID(item.bundleID) }
+            )
+        }
+    }
+
+    private var idleTimesPage: some View {
+        rulePage(
+            title: localizer.t("settings.appIdleTimes"),
+            hint: localizer.t("settings.appIdleTimesHint"),
+            items: state.appIdleTimeItems,
+            emptyTitle: localizer.t("settings.noAppIdleTimeItems"),
+            newBundleID: newIdleTimeBundleIDBinding,
+            canAdd: viewModel.canAddIdleTimeBundleID,
+            onChoose: viewModel.chooseIdleTimeApplications,
+            onAdd: viewModel.addIdleTimeBundleID
+        ) { item in
+            appRow(
+                bundleID: item.bundleID,
+                displayName: item.displayName,
+                icon: item.icon,
+                removeHelp: localizer.t("settings.removeAppIdleTime", item.bundleID),
+                onRemove: { viewModel.removeIdleTimeBundleID(item.bundleID) }
+            ) {
+                valueField(
+                    appIdleTimeBinding(for: item.bundleID),
+                    label: localizer.t("settings.appIdleTimes"),
+                    unit: "min",
+                    presets: Self.timeoutPresetMinutes
+                )
+            }
+        }
+    }
+
+    private var memoryLimitsPage: some View {
+        rulePage(
+            title: localizer.t("settings.appMemoryLimits"),
+            hint: localizer.t("settings.appMemoryLimitsHint"),
+            items: state.appMemoryLimitItems,
+            emptyTitle: localizer.t("settings.noAppMemoryLimitItems"),
+            newBundleID: newMemoryLimitBundleIDBinding,
+            canAdd: viewModel.canAddMemoryLimitBundleID,
+            onChoose: viewModel.chooseMemoryLimitApplications,
+            onAdd: viewModel.addMemoryLimitBundleID
+        ) { item in
+            appRow(
+                bundleID: item.bundleID,
+                displayName: item.displayName,
+                icon: item.icon,
+                removeHelp: localizer.t("settings.removeAppMemoryLimit", item.bundleID),
+                onRemove: { viewModel.removeMemoryLimitBundleID(item.bundleID) }
+            ) {
+                valueField(
+                    appMemoryLimitBinding(for: item.bundleID),
+                    label: localizer.t("settings.appMemoryLimits"),
+                    unit: "GB"
+                )
+            }
+        }
+    }
+
+    private var whitelistPage: some View {
+        rulePage(
+            title: localizer.t("menu.whitelist"),
+            hint: localizer.t("settings.whitelistHint"),
+            items: state.whitelistItems,
+            emptyTitle: localizer.t("menu.noWhitelistItems"),
+            newBundleID: newWhitelistBundleIDBinding,
+            canAdd: viewModel.canAddWhitelistBundleID,
+            onChoose: viewModel.chooseWhitelistApplications,
+            onAdd: viewModel.addWhitelistBundleID
+        ) { item in
+            appRow(
+                bundleID: item.bundleID,
+                displayName: item.displayName,
+                icon: item.icon,
+                badge: item.isDefaultSeed ? localizer.t("settings.defaultWhitelistSeed") : nil,
+                removeHelp: localizer.t("menu.removeBundleID", item.bundleID),
+                onRemove: { viewModel.removeWhitelistBundleID(item.bundleID) }
+            )
+        }
+    }
+
+    /// 四种规则共用的版式：说明条，按 Bundle ID 添加，已加入的 App。
+    private func rulePage<Item: Identifiable, Row: View>(
+        title: String,
+        hint: String,
+        items: [Item],
+        emptyTitle: String,
+        newBundleID: Binding<String>,
+        canAdd: Bool,
+        onChoose: @escaping () -> Void,
+        onAdd: @escaping () -> Void,
+        @ViewBuilder row: @escaping (Item) -> Row
+    ) -> some View {
+        PageScaffold(title: title) {
+            Button(action: onChoose) {
+                Label(localizer.t("settings.chooseApp"), systemImage: "plus")
+            }
+            .buttonStyle(CapsuleButtonStyle(role: .primary))
+        } content: {
+            InfoBanner(text: hint)
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 8) {
+                    TextField(localizer.t("settings.bundleIDPlaceholder"), text: newBundleID)
+                        .font(.system(size: TextSize.caption.rawValue, design: .monospaced))
+                        .onSubmit(onAdd)
+                        .inputField()
+                    Button(localizer.t("settings.addBundleID"), action: onAdd)
+                        .buttonStyle(CapsuleButtonStyle())
+                        .disabled(!canAdd)
+                }
+                .padding(12)
+
+                Hairline()
+
+                if items.isEmpty {
+                    EmptyPlaceholder(systemImage: "app.dashed", title: emptyTitle)
+                } else {
+                    ForEach(items) { item in
+                        row(item)
+                        if item.id != items.last?.id {
+                            Hairline()
+                        }
+                    }
                 }
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 24)
+            .card(padding: 0)
         }
-        .onAppear {
-            viewModel.load()
-            viewModel.refreshMemory()
-        }
-        .alert(localizer.t("settings.resetConfirmTitle"), isPresented: resetConfirmationBinding) {
-            Button(localizer.t("settings.cancel"), role: .cancel) {}
-            Button(localizer.t("settings.resetConfirmButton"), role: .destructive) {
-                viewModel.resetDefaults()
+    }
+
+    private func appRow<Controls: View>(
+        bundleID: String,
+        displayName: String,
+        icon: NSImage,
+        badge: String? = nil,
+        removeHelp: String,
+        onRemove: @escaping () -> Void,
+        @ViewBuilder controls: () -> Controls = { EmptyView() }
+    ) -> some View {
+        HStack(spacing: 12) {
+            Image(nsImage: icon)
+                .resizable()
+                .aspectRatio(contentMode: .fit)
+                .frame(width: 28, height: 28)
+
+            VStack(alignment: .leading, spacing: 0) {
+                HStack(spacing: 6) {
+                    Text(displayName)
+                        .font(.ui(.body, .semibold))
+                        .foregroundStyle(Palette.textPrimary)
+                    if let badge {
+                        StatusBadge(title: badge, tone: .neutral)
+                    }
+                }
+                .frame(height: 20)
+                Text(bundleID)
+                    .font(.system(size: TextSize.caption.rawValue, design: .monospaced))
+                    .foregroundStyle(Palette.textTertiary)
+                    .truncationMode(.middle)
             }
-        } message: {
-            Text(localizer.t("settings.resetConfirmMessage"))
+            .lineLimit(1)
+
+            Spacer(minLength: 0)
+
+            controls()
+            IconButton(systemImage: "trash", help: removeHelp, action: onRemove)
         }
-        .alert(localizer.t("settings.ruleBlockedByWhitelistTitle"), isPresented: blockedWhitelistedRuleBinding) {
-            Button(localizer.t("update.ok"), role: .cancel) {}
-        } message: {
-            Text(localizer.t("settings.ruleBlockedByWhitelistMessage", state.blockedWhitelistedRuleBundleID ?? ""))
+        .padding(.leading, 16)
+        .padding(.trailing, 8)
+        .padding(.vertical, 8)
+    }
+
+    // MARK: - 设置页
+
+    private var generalPage: some View {
+        PageScaffold(title: localizer.t("sidebar.settings")) {
+            section(localizer.t("settings.releaseThresholds")) {
+                thresholdRows
+            }
+            section(localizer.t("settings.general")) {
+                generalRows
+            }
+            section(localizer.t("settings.updates")) {
+                updateRows
+            }
         }
     }
 
     @ViewBuilder
-    private var pageHeader: some View {
-        switch page {
-        case .autoQuit:
-            PageHeader(title: localizer.t("settings.autoQuitApps"), subtitle: localizer.t("settings.autoQuitAppsHint"))
-        case .idleTimes:
-            PageHeader(title: localizer.t("settings.appIdleTimes"), subtitle: localizer.t("settings.appIdleTimesHint"))
-        case .memoryLimits:
-            PageHeader(title: localizer.t("settings.appMemoryLimits"), subtitle: localizer.t("settings.appMemoryLimitsHint"))
-        case .whitelist:
-            PageHeader(title: localizer.t("menu.whitelist"), subtitle: localizer.t("settings.whitelistHint"))
-        case .general:
-            PageHeader(title: localizer.t("sidebar.settings"), subtitle: nil)
-        }
-    }
-
-    private var thresholdSection: some View {
-        settingsSection(localizer.t("settings.releaseThresholds"), systemImage: "gauge") {
-            toggleRow(
-                title: localizer.t("settings.swapLimitEnabled"),
-                isOn: swapLimitEnabledBinding
-            )
-
-            if state.swapLimitEnabled {
-                rowDivider
-                valueRow(
-                    title: localizer.t("settings.swapLimit"),
-                    value: swapLimitGBBinding,
-                    range: swapLimitGBRange,
-                    suffix: "GB",
-                    isExceeded: isSwapExceeded
-                )
-                hintRow(localizer.t("settings.swapMinimumHint"))
-            }
-
-            rowDivider
-            valueRow(
-                title: localizer.t("settings.defaultBackgroundTime"),
-                value: minimumBackgroundMinutesBinding,
-                range: (MemoryPolicyDefaults.minimumConfigurableBackgroundDuration / 60)...240,
-                suffix: "min",
-                isExceeded: false,
-                presets: Self.timeoutPresetMinutes
+    private var thresholdRows: some View {
+        sliderRow(
+            title: localizer.t("settings.defaultBackgroundTime"),
+            value: minimumBackgroundMinutesBinding,
+            range: (MemoryPolicyDefaults.minimumConfigurableBackgroundDuration / 60)...240,
+            unit: "min",
+            presets: Self.timeoutPresetMinutes
+        )
+        Hairline()
+        toggleRow(title: localizer.t("settings.swapLimitEnabled"), isOn: swapLimitEnabledBinding)
+        if state.swapLimitEnabled {
+            Hairline()
+            sliderRow(
+                title: localizer.t("settings.swapLimit"),
+                detail: localizer.t("settings.swapMinimumHint"),
+                value: swapLimitGBBinding,
+                range: swapLimitGBRange,
+                unit: "GB",
+                tint: isSwapExceeded ? Tone.critical.mark : Palette.accent
             )
         }
-    }
-
-    private var autoQuitSection: some View {
-        settingsSection(nil, systemImage: nil) {
-            addBundleIDRow(
-                text: newAutoQuitBundleIDBinding,
-                canAdd: viewModel.canAddAutoQuitBundleID,
-                chooseAction: viewModel.chooseAutoQuitApplications,
-                addAction: viewModel.addAutoQuitBundleID
-            )
-
-            if state.autoQuitItems.isEmpty {
-                rowDivider
-                emptyRow(localizer.t("settings.noAutoQuitItems"))
-            } else {
-                ForEach(state.autoQuitItems) { item in
-                    rowDivider
-                    autoQuitRow(item)
-                }
-            }
-        }
-    }
-
-    private var appIdleTimeSection: some View {
-        settingsSection(nil, systemImage: nil) {
-            addBundleIDRow(
-                text: newIdleTimeBundleIDBinding,
-                canAdd: viewModel.canAddIdleTimeBundleID,
-                chooseAction: viewModel.chooseIdleTimeApplications,
-                addAction: viewModel.addIdleTimeBundleID
-            )
-
-            if state.appIdleTimeItems.isEmpty {
-                rowDivider
-                emptyRow(localizer.t("settings.noAppIdleTimeItems"))
-            } else {
-                ForEach(state.appIdleTimeItems) { item in
-                    rowDivider
-                    appIdleTimeRow(item)
-                }
-            }
-        }
-    }
-
-    private var appMemoryLimitSection: some View {
-        settingsSection(nil, systemImage: nil) {
-            addBundleIDRow(
-                text: newMemoryLimitBundleIDBinding,
-                canAdd: viewModel.canAddMemoryLimitBundleID,
-                chooseAction: viewModel.chooseMemoryLimitApplications,
-                addAction: viewModel.addMemoryLimitBundleID
-            )
-
-            if state.appMemoryLimitItems.isEmpty {
-                rowDivider
-                emptyRow(localizer.t("settings.noAppMemoryLimitItems"))
-            } else {
-                ForEach(state.appMemoryLimitItems) { item in
-                    rowDivider
-                    appMemoryLimitRow(item)
-                }
-            }
-        }
-    }
-
-    private var whitelistSection: some View {
-        settingsSection(nil, systemImage: nil) {
-            addBundleIDRow(
-                text: newWhitelistBundleIDBinding,
-                canAdd: viewModel.canAddWhitelistBundleID,
-                chooseAction: viewModel.chooseWhitelistApplications,
-                addAction: viewModel.addWhitelistBundleID
-            )
-
-            if state.whitelistItems.isEmpty {
-                rowDivider
-                emptyRow(localizer.t("menu.noWhitelistItems"))
-            } else {
-                ForEach(state.whitelistItems) { item in
-                    rowDivider
-                    whitelistRow(item)
-                }
-            }
-        }
-    }
-
-    private var languageSection: some View {
-        settingsSection(localizer.t("settings.language"), systemImage: "globe") {
-            HStack {
-                Text(localizer.t("settings.language"))
-                Spacer()
-                Picker("", selection: languageCodeBinding) {
-                    ForEach(AppLanguage.allCases, id: \.storageCode) { language in
-                        Text(language.nativeDisplayName).tag(language.storageCode)
-                    }
-                }
-                .labelsHidden()
-                .pickerStyle(.menu)
-                .fixedSize()
-            }
-            .settingsRowPadding()
-        }
-    }
-
-    private var updateSection: some View {
-        settingsSection(localizer.t("settings.updates"), systemImage: "arrow.down.circle") {
-            toggleRow(
-                title: localizer.t("settings.automaticUpdateReminder"),
-                isOn: automaticUpdateReminderEnabledBinding
-            )
-            hintRow(localizer.t("settings.automaticUpdateReminderHint"))
-
-            rowDivider
-            actionRow(
-                title: localizer.t("settings.version"),
-                detail: state.appVersion,
-                buttonTitle: localizer.t("menu.checkForUpdates"),
-                action: viewModel.checkForUpdates
-            )
-        }
-    }
-
-    private var aboutSection: some View {
-        settingsSection(localizer.t("settings.about"), systemImage: "info.circle") {
-            actionRow(
-                title: localizer.t("settings.onboarding"),
-                detail: localizer.t("settings.onboardingHint"),
-                buttonTitle: localizer.t("settings.showOnboarding"),
-                action: viewModel.showOnboarding
-            )
-        }
-    }
-
-    private var logSection: some View {
-        settingsSection(localizer.t("settings.logs"), systemImage: "doc.text") {
-            HStack(spacing: 16) {
-                Text(localizer.t("settings.logRetentionHint"))
-                    .font(.callout)
-                    .foregroundStyle(.secondary)
-                    .fixedSize(horizontal: false, vertical: true)
-
-                Spacer()
-
-                Button {
-                    viewModel.exportLogs()
-                } label: {
-                    Label(localizer.t("settings.exportLogs"), systemImage: "square.and.arrow.up")
-                }
-            }
-            .settingsRowPadding()
-        }
-    }
-
-    private var resetSection: some View {
-        HStack {
-            Spacer()
-
-            Button(role: .destructive) {
+        Hairline()
+        settingRow(
+            title: localizer.t("settings.resetDefaults"),
+            detail: localizer.t("settings.resetConfirmMessage")
+        ) {
+            Button(localizer.t("settings.resetConfirmButton")) {
                 viewModel.setResetConfirmationPresented(true)
-            } label: {
-                Label(localizer.t("settings.resetDefaults"), systemImage: "arrow.counterclockwise")
+            }
+            .buttonStyle(CapsuleButtonStyle(role: .destructive))
+        }
+    }
+
+    @ViewBuilder
+    private var generalRows: some View {
+        settingRow(title: localizer.t("settings.language")) {
+            languageMenu
+        }
+        Hairline()
+        settingRow(
+            title: localizer.t("settings.onboarding"),
+            detail: localizer.t("settings.onboardingHint")
+        ) {
+            Button(localizer.t("settings.showOnboarding"), action: viewModel.showOnboarding)
+                .buttonStyle(CapsuleButtonStyle())
+        }
+        Hairline()
+        settingRow(
+            title: localizer.t("settings.logs"),
+            detail: localizer.t("settings.logRetentionHint")
+        ) {
+            Button(localizer.t("settings.exportLogs"), action: viewModel.exportLogs)
+                .buttonStyle(CapsuleButtonStyle())
+        }
+    }
+
+    /// 系统下拉按钮的箭头跟随用户在系统设置里选的强调色，这里自己画成胶囊。
+    private var languageMenu: some View {
+        Menu {
+            Picker(localizer.t("settings.language"), selection: languageCodeBinding) {
+                ForEach(AppLanguage.allCases, id: \.storageCode) { language in
+                    Text(language.nativeDisplayName).tag(language.storageCode)
+                }
+            }
+            .pickerStyle(.inline)
+            .labelsHidden()
+        } label: {
+            HStack(spacing: 6) {
+                Text(AppLanguage.from(storageCode: state.languageCode).nativeDisplayName)
+                    .font(.ui(.body, .semibold))
+                    .foregroundStyle(Palette.textPrimary)
+                Image(systemName: "chevron.up.chevron.down")
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(Palette.textTertiary)
+            }
+            .padding(.horizontal, 14)
+            .frame(height: 32)
+            .floatingSurface(in: Capsule())
+            .contentShape(Capsule())
+        }
+        .menuStyle(.button)
+        .buttonStyle(.plain)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .accessibilityLabel(localizer.t("settings.language"))
+    }
+
+    @ViewBuilder
+    private var updateRows: some View {
+        toggleRow(
+            title: localizer.t("settings.automaticUpdateReminder"),
+            detail: localizer.t("settings.automaticUpdateReminderHint"),
+            isOn: automaticUpdateReminderEnabledBinding
+        )
+        Hairline()
+        settingRow(title: localizer.t("settings.version"), detail: state.appVersion) {
+            Button(localizer.t("menu.checkForUpdates"), action: viewModel.checkForUpdates)
+                .buttonStyle(CapsuleButtonStyle())
+        }
+    }
+
+    private func section<Content: View>(
+        _ title: String,
+        @ViewBuilder content: () -> Content
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            SectionLabel(title: title)
+            VStack(alignment: .leading, spacing: 0) {
+                content()
+            }
+            .card(padding: 0)
+        }
+        .padding(.bottom, 4)
+    }
+
+    private func settingRow<Control: View>(
+        title: String,
+        detail: String? = nil,
+        @ViewBuilder control: () -> Control
+    ) -> some View {
+        HStack(spacing: 16) {
+            rowLabel(title: title, detail: detail)
+            // 控件高矮不一，统一占 32 高，没有说明文字的行也一样高。
+            control()
+                .frame(height: 32)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    private func toggleRow(title: String, detail: String? = nil, isOn: Binding<Bool>) -> some View {
+        settingRow(title: title, detail: detail) {
+            Toggle(title, isOn: isOn)
+                .labelsHidden()
+                .toggleStyle(.switch)
+                .tint(Palette.accent)
+        }
+    }
+
+    /// 数值在标题右侧，滑块独占一行，说明再长也不会挤窄滑块。
+    private func sliderRow(
+        title: String,
+        detail: String? = nil,
+        value: Binding<Double>,
+        range: ClosedRange<Double>,
+        unit: String,
+        tint: Color = Palette.accent,
+        presets: [Double] = []
+    ) -> some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 16) {
+                rowLabel(title: title, detail: detail)
+                valueField(value, label: title, unit: unit, presets: presets)
+            }
+            Slider(value: value, in: range) {
+                Text(title)
+            }
+            .labelsHidden()
+            .tint(tint)
+        }
+        .padding(.horizontal, 16)
+        .padding(.vertical, 12)
+    }
+
+    private func rowLabel(title: String, detail: String?) -> some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Text(title)
+                .font(.ui(.body, .semibold))
+                .foregroundStyle(Palette.textPrimary)
+            if let detail {
+                Text(detail)
+                    .font(.ui(.caption))
+                    .foregroundStyle(Palette.textTertiary)
+            }
+        }
+        .fixedSize(horizontal: false, vertical: true)
+        .frame(maxWidth: .infinity, alignment: .leading)
+    }
+
+    // MARK: - 数值输入
+
+    /// 常用超时，单位分钟。
+    private static let timeoutPresetMinutes: [Double] = [1, 3, 5, 10, 30]
+
+    private func valueField(
+        _ value: Binding<Double>,
+        label: String,
+        unit: String,
+        presets: [Double] = []
+    ) -> some View {
+        let format = FloatingPointFormatStyle<Double>.number.precision(.fractionLength(0...1))
+        // 输入框获得焦点时会把显示的数值回写一次。滑块存的是没取整的小数，所以按显示的数值比较，
+        // 没变就不往下传，否则点一下就会改动设置并多记一条「设置已更新」。
+        let editedValue = Binding(
+            get: { value.wrappedValue },
+            set: { if $0.formatted(format) != value.wrappedValue.formatted(format) { value.wrappedValue = $0 } }
+        )
+        return HStack(spacing: 6) {
+            TextField(label, value: editedValue, format: format)
+                .labelsHidden()
+                .multilineTextAlignment(.trailing)
+                .monospacedDigit()
+                .inputField()
+                .frame(width: 72)
+            Text(unit)
+                .font(.ui(.caption))
+                .foregroundStyle(Palette.textSecondary)
+                .frame(width: 24, alignment: .leading)
+            if !presets.isEmpty {
+                presetMenu(value, presets: presets, unit: unit)
             }
         }
     }
+
+    /// 常用值下拉：点选直接写入，当前值打勾；不在预设里的值仍可手动输入。
+    private func presetMenu(_ value: Binding<Double>, presets: [Double], unit: String) -> some View {
+        Menu {
+            ForEach(presets, id: \.self) { preset in
+                Toggle(
+                    "\(Int(preset)) \(unit)",
+                    isOn: Binding(
+                        get: { value.wrappedValue == preset },
+                        set: { if $0 { value.wrappedValue = preset } }
+                    )
+                )
+            }
+        } label: {
+            Image(systemName: "chevron.down")
+        }
+        .menuStyle(.borderlessButton)
+        .menuIndicator(.hidden)
+        .fixedSize()
+        .help(localizer.t("settings.timeoutPresets"))
+    }
+
+    // MARK: - 状态绑定
 
     private var isSwapExceeded: Bool {
         state.swapLimitEnabled && state.memorySnapshot.swapUsedBytes >= swapLimitBytes
@@ -415,189 +642,6 @@ struct SettingsView: View {
         )
     }
 
-    private func settingsSection<Content: View>(
-        _ title: String?,
-        systemImage: String?,
-        @ViewBuilder content: () -> Content
-    ) -> some View {
-        VStack(alignment: .leading, spacing: 8) {
-            if let title, let systemImage {
-                Label(title, systemImage: systemImage)
-                    .font(.subheadline.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                    .padding(.leading, 4)
-            }
-            VStack(alignment: .leading, spacing: 0) {
-                content()
-            }
-            .card(padding: 0)
-        }
-    }
-
-    private var rowDivider: some View {
-        Divider()
-            .padding(.leading, 16)
-    }
-
-    private func toggleRow(title: String, isOn: Binding<Bool>) -> some View {
-        HStack {
-            Text(title)
-            Spacer()
-            Toggle("", isOn: isOn)
-                .labelsHidden()
-                .toggleStyle(.switch)
-        }
-        .settingsRowPadding()
-    }
-
-    private func actionRow(
-        title: String,
-        detail: String,
-        buttonTitle: String,
-        action: @escaping () -> Void
-    ) -> some View {
-        HStack(spacing: 16) {
-            VStack(alignment: .leading, spacing: 2) {
-                Text(title)
-                Text(detail)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            Spacer()
-            Button(buttonTitle, action: action)
-        }
-        .settingsRowPadding()
-    }
-
-    private func valueRow(
-        title: String,
-        value: Binding<Double>,
-        range: ClosedRange<Double>,
-        suffix: String,
-        isExceeded: Bool,
-        presets: [Double] = []
-    ) -> some View {
-        HStack(spacing: 10) {
-            Text(title)
-
-            Spacer(minLength: 16)
-
-            Slider(value: value, in: range)
-                .tint(statusColor(isExceeded))
-                .frame(minWidth: 200, maxWidth: 320)
-
-            TextField("", value: value, format: .number.precision(.fractionLength(0...1)))
-                .labelsHidden()
-                .multilineTextAlignment(.trailing)
-                .font(.system(.body, design: .rounded).weight(.semibold))
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 76)
-
-            Text(suffix)
-                .foregroundStyle(.secondary)
-                .frame(width: 30, alignment: .leading)
-
-            if !presets.isEmpty {
-                presetMenu(value, presets: presets, suffix: suffix)
-            }
-        }
-        .settingsRowPadding()
-    }
-
-    /// 常用超时，单位分钟。
-    private static let timeoutPresetMinutes: [Double] = [1, 3, 5, 10, 30]
-
-    /// 常用值下拉：点选直接写入，当前值打勾；不在预设里的值仍可手动输入。
-    private func presetMenu(_ value: Binding<Double>, presets: [Double], suffix: String) -> some View {
-        Menu {
-            ForEach(presets, id: \.self) { preset in
-                Toggle(
-                    "\(Int(preset)) \(suffix)",
-                    isOn: Binding(
-                        get: { value.wrappedValue == preset },
-                        set: { if $0 { value.wrappedValue = preset } }
-                    )
-                )
-            }
-        } label: {
-            Image(systemName: "chevron.down")
-        }
-        .menuStyle(.borderlessButton)
-        .menuIndicator(.hidden)
-        .fixedSize()
-        .help(localizer.t("settings.timeoutPresets"))
-    }
-
-    private func hintRow(_ text: String) -> some View {
-        Text(text)
-            .font(.caption)
-            .foregroundStyle(.secondary)
-            .fixedSize(horizontal: false, vertical: true)
-            .padding(.horizontal, 16)
-            .padding(.top, -4)
-            .padding(.bottom, 12)
-    }
-
-    private func emptyRow(_ text: String) -> some View {
-        Text(text)
-            .foregroundStyle(.secondary)
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .settingsRowPadding()
-    }
-
-    private func addBundleIDRow(
-        text: Binding<String>,
-        canAdd: Bool,
-        chooseAction: @escaping () -> Void,
-        addAction: @escaping () -> Void
-    ) -> some View {
-        HStack(spacing: 10) {
-            Button(action: chooseAction) {
-                Label(localizer.t("settings.chooseApp"), systemImage: "folder")
-            }
-
-            TextField("", text: text, prompt: Text(localizer.t("settings.bundleIDPlaceholder")))
-                .labelsHidden()
-                .textFieldStyle(.roundedBorder)
-                .font(.system(.body, design: .monospaced))
-                .onSubmit(addAction)
-
-            Button(action: addAction) {
-                Label(localizer.t("settings.addBundleID"), systemImage: "plus")
-            }
-            .buttonStyle(.borderedProminent)
-            .tint(Palette.brand)
-            .disabled(!canAdd)
-        }
-        .settingsRowPadding()
-    }
-
-    private func autoQuitRow(_ item: AutoQuitAppInfo) -> some View {
-        HStack(spacing: 12) {
-            appIcon(item.icon)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.displayName)
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
-
-                Text(item.bundleID)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Spacer()
-
-            removeButton {
-                viewModel.removeAutoQuitBundleID(item.bundleID)
-            }
-            .help(localizer.t("settings.removeAutoQuitApp", item.bundleID))
-        }
-        .settingsRowPadding(vertical: 8)
-    }
-
     private func appIdleTimeBinding(for bundleID: String) -> Binding<Double> {
         Binding(
             get: {
@@ -609,44 +653,6 @@ struct SettingsView: View {
         )
     }
 
-    private func appIdleTimeRow(_ item: IdleTimeAppInfo) -> some View {
-        HStack(spacing: 12) {
-            appIcon(item.icon)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.displayName)
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
-
-                Text(item.bundleID)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Spacer()
-
-            TextField("", value: appIdleTimeBinding(for: item.bundleID), format: .number.precision(.fractionLength(0...1)))
-                .multilineTextAlignment(.trailing)
-                .font(.system(.body, design: .rounded).weight(.semibold))
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 76)
-
-            Text("min")
-                .foregroundStyle(.secondary)
-                .frame(width: 30, alignment: .leading)
-
-            presetMenu(appIdleTimeBinding(for: item.bundleID), presets: Self.timeoutPresetMinutes, suffix: "min")
-
-            removeButton {
-                viewModel.removeIdleTimeBundleID(item.bundleID)
-            }
-            .help(localizer.t("settings.removeAppIdleTime", item.bundleID))
-        }
-        .settingsRowPadding(vertical: 8)
-    }
-
     private func appMemoryLimitBinding(for bundleID: String) -> Binding<Double> {
         Binding(
             get: {
@@ -656,102 +662,5 @@ struct SettingsView: View {
                 viewModel.setMemoryLimitGB(newValue, for: bundleID)
             }
         )
-    }
-
-    private func appMemoryLimitRow(_ item: MemoryLimitAppInfo) -> some View {
-        HStack(spacing: 12) {
-            appIcon(item.icon)
-
-            VStack(alignment: .leading, spacing: 3) {
-                Text(item.displayName)
-                    .font(.body.weight(.semibold))
-                    .lineLimit(1)
-
-                Text(item.bundleID)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Spacer()
-
-            TextField("", value: appMemoryLimitBinding(for: item.bundleID), format: .number.precision(.fractionLength(0...1)))
-                .multilineTextAlignment(.trailing)
-                .font(.system(.body, design: .rounded).weight(.semibold))
-                .textFieldStyle(.roundedBorder)
-                .frame(width: 76)
-
-            Text("GB")
-                .foregroundStyle(.secondary)
-                .frame(width: 30, alignment: .leading)
-
-            removeButton {
-                viewModel.removeMemoryLimitBundleID(item.bundleID)
-            }
-            .help(localizer.t("settings.removeAppMemoryLimit", item.bundleID))
-        }
-        .settingsRowPadding(vertical: 8)
-    }
-
-    private func whitelistRow(_ item: WhitelistAppInfo) -> some View {
-        HStack(spacing: 12) {
-            appIcon(item.icon)
-
-            VStack(alignment: .leading, spacing: 3) {
-                HStack(spacing: 8) {
-                    Text(item.displayName)
-                        .font(.body.weight(.semibold))
-                        .lineLimit(1)
-
-                    if item.isDefaultSeed {
-                        Text(localizer.t("settings.defaultWhitelistSeed"))
-                            .font(.caption)
-                            .foregroundStyle(.secondary)
-                            .lineLimit(1)
-                    }
-                }
-
-                Text(item.bundleID)
-                    .font(.system(.caption, design: .monospaced))
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-                    .truncationMode(.middle)
-            }
-
-            Spacer()
-
-            removeButton {
-                viewModel.removeWhitelistBundleID(item.bundleID)
-            }
-            .help(localizer.t("menu.removeBundleID", item.bundleID))
-        }
-        .settingsRowPadding(vertical: 8)
-    }
-
-    private func appIcon(_ icon: NSImage) -> some View {
-        Image(nsImage: icon)
-            .resizable()
-            .aspectRatio(contentMode: .fit)
-            .frame(width: 32, height: 32)
-    }
-
-    private func removeButton(action: @escaping () -> Void) -> some View {
-        Button(action: action) {
-            Image(systemName: "trash")
-                .foregroundStyle(Palette.critical)
-        }
-        .buttonStyle(.borderless)
-    }
-
-    private func statusColor(_ isExceeded: Bool) -> Color {
-        isExceeded ? Palette.critical : Palette.brand
-    }
-}
-
-private extension View {
-    func settingsRowPadding(vertical: CGFloat = 11) -> some View {
-        padding(.horizontal, 16)
-            .padding(.vertical, vertical)
     }
 }

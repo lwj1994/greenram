@@ -2,7 +2,7 @@ import AppleViewModel
 import MacAotoKillCore
 import SwiftUI
 
-/// 点击菜单栏叶子弹出的面板：内存状态、占用最高的 App、常用操作。
+/// 点击菜单栏叶子弹出的面板：内存状态、内存构成、占用最高的 App、常用操作。
 @MainActor
 struct MenuBarPanelView: View {
     @WatchViewModel private var viewModel: DashboardViewModel
@@ -21,54 +21,120 @@ struct MenuBarPanelView: View {
         state.localizer
     }
 
+    /// 小屏幕（例如 13 寸 Air 的最大字号缩放）放不下整个面板，省掉内存构成，保证底部的操作可见。
+    private var showsComposition: Bool {
+        (NSScreen.main?.visibleFrame.height ?? 0) >= 760
+    }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
+        let shape = RoundedRectangle(cornerRadius: Radius.panel, style: .continuous)
+        VStack(alignment: .leading, spacing: 10) {
             header
-
-            HStack(spacing: 10) {
-                PanelMetric(metric: MemoryMetrics.ram(state))
-                PanelMetric(metric: MemoryMetrics.swap(state))
+            Hairline()
+            memorySection
+            Hairline()
+            if showsComposition {
+                compositionSection
+                Hairline()
             }
-
             topApps
-
+            Hairline()
             if let frontmostApp = state.frontmostApp {
                 frontmostAppRow(frontmostApp)
+                Hairline()
             }
-
             actions
-
-            Divider()
-
-            footer
         }
-        .padding(16)
-        .frame(width: 360)
+        .padding(12)
+        .frame(width: 344)
+        .background(Palette.window, in: shape)
+        .overlay { shape.strokeBorder(Palette.hairline, lineWidth: 1) }
     }
 
     private var header: some View {
-        HStack(spacing: 8) {
-            LeafMark(color: state.isSystemMemoryGateOpen ? Palette.critical : Palette.brand, size: 20)
+        HStack(spacing: 4) {
+            LeafMark(color: state.isSystemMemoryGateOpen ? Tone.critical.mark : Palette.brand, size: 18)
             Text(AppIdentity.name)
-                .font(.system(size: 15, weight: .semibold))
-            MemoryStatusPill(isExceeded: state.isExceeded, isMemoryPressureCritical: state.isMemoryPressureCritical, localizer: localizer)
-            Spacer()
-            PanelIconButton(systemImage: "macwindow", help: localizer.t("panel.openMainWindow")) {
+                .font(.ui(.title, .semibold))
+                .foregroundStyle(Palette.textPrimary)
+                .padding(.leading, 2)
+            Spacer(minLength: 8)
+            IconButton(systemImage: "macwindow", help: localizer.t("panel.openMainWindow"), size: 28) {
                 viewModel.openMainWindow(page: .overview)
             }
-            PanelIconButton(systemImage: "gearshape", help: localizer.t("menu.settings")) {
+            IconButton(systemImage: "gearshape", help: localizer.t("menu.settings"), size: 28) {
                 viewModel.openMainWindow(page: .settings)
             }
         }
     }
 
+    // MARK: - 内存
+
+    private var memorySection: some View {
+        let ram = MemoryMetrics.ram(state)
+        let swap = MemoryMetrics.swap(state)
+        return VStack(alignment: .leading, spacing: 8) {
+            HStack(alignment: .top, spacing: 8) {
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(ram.title)
+                        .font(.ui(.caption))
+                        .foregroundStyle(Palette.textSecondary)
+                    MemoryValueText(metric: ram)
+                }
+                Spacer(minLength: 0)
+                VStack(alignment: .trailing, spacing: 6) {
+                    MemoryStatusPill(
+                        isExceeded: state.isExceeded,
+                        isMemoryPressureCritical: state.isMemoryPressureCritical,
+                        localizer: localizer
+                    )
+                    if let percent = ram.percent {
+                        Text(localizer.t("overview.ramUsedPercent", percent))
+                            .font(.ui(.caption))
+                            .foregroundStyle(Palette.textSecondary)
+                    }
+                }
+            }
+
+            MemoryHistoryView(samples: state.memoryHistory, metric: ram, localizer: localizer, height: 32)
+
+            VStack(spacing: 6) {
+                HStack(spacing: 8) {
+                    Text(swap.title)
+                        .foregroundStyle(Palette.textSecondary)
+                    Spacer(minLength: 0)
+                    Text("\(swap.value) / \(swap.total)")
+                        .fontWeight(.semibold)
+                        .foregroundStyle(Palette.textPrimary)
+                        .monospacedDigit()
+                }
+                .font(.ui(.caption))
+                MeterBar(progress: swap.progress, color: swap.tone.mark)
+            }
+            .help(swap.detail)
+        }
+    }
+
+    private var compositionSection: some View {
+        let segments = MemoryComposition.segments(state)
+        return VStack(alignment: .leading, spacing: 8) {
+            PanelSectionTitle(title: localizer.t("overview.composition")) {
+                Text(ByteFormatter.memory(state.memory.totalPhysicalBytes))
+                    .font(.ui(.caption))
+                    .foregroundStyle(Palette.textTertiary)
+            }
+            MemoryCompositionBar(segments: segments)
+            MemoryCompositionLegend(segments: segments, maxColumnCount: 2)
+        }
+    }
+
+    // MARK: - App
+
     private var topApps: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack {
-                Text(localizer.t("panel.topApps"))
-                    .font(.caption.weight(.semibold))
-                    .foregroundStyle(.secondary)
-                Spacer()
+        let apps = state.apps.prefix(topAppLimit)
+        let maxMemoryBytes = apps.map(\.memoryBytes).max() ?? 0
+        return VStack(alignment: .leading, spacing: 4) {
+            PanelSectionTitle(title: localizer.t("panel.topApps")) {
                 Button {
                     viewModel.openMainWindow(page: .apps)
                 } label: {
@@ -77,39 +143,39 @@ struct MenuBarPanelView: View {
                         Image(systemName: "chevron.right")
                             .font(.system(size: 9, weight: .semibold))
                     }
-                    .font(.caption)
                 }
-                .buttonStyle(.plain)
-                .foregroundStyle(.secondary)
+                .buttonStyle(TextButtonStyle())
             }
-            .padding(.bottom, 2)
 
-            ForEach(state.apps.prefix(topAppLimit)) { app in
-                PanelAppRow(app: app, localizer: localizer) {
-                    viewModel.focusApp(app.pid)
-                    viewModel.openMainWindow(page: nil)
+            VStack(spacing: 0) {
+                ForEach(apps) { app in
+                    PanelAppRow(app: app, maxMemoryBytes: maxMemoryBytes, localizer: localizer) {
+                        viewModel.focusApp(app.pid)
+                        viewModel.openMainWindow(page: nil)
+                    }
                 }
             }
+            .padding(.horizontal, -PanelAppRow.inset)
 
             Text(localizer.t("panel.summary", state.cleanableApps.count, state.idleChildGroupCount))
-                .font(.caption)
-                .foregroundStyle(.secondary)
-                .padding(.top, 4)
+                .font(.ui(.caption))
+                .foregroundStyle(Palette.textTertiary)
         }
     }
 
     private func frontmostAppRow(_ app: FrontmostAppInfo) -> some View {
         HStack(spacing: 8) {
-            AppIconView(bundleID: app.bundleID, size: 20)
+            AppIconView(bundleID: app.bundleID, size: 24)
             VStack(alignment: .leading, spacing: 1) {
-                Text(localizer.t("menu.frontmost"))
-                    .font(.caption2)
-                    .foregroundStyle(.secondary)
                 Text(app.displayName)
-                    .font(.callout.weight(.medium))
+                    .font(.ui(.caption, .semibold))
+                    .foregroundStyle(Palette.textPrimary)
                     .lineLimit(1)
+                Text(localizer.t("menu.frontmost"))
+                    .font(.ui(.caption))
+                    .foregroundStyle(Palette.textTertiary)
             }
-            Spacer()
+            Spacer(minLength: 8)
             Toggle(
                 localizer.t("menu.whitelist"),
                 isOn: Binding(
@@ -119,43 +185,33 @@ struct MenuBarPanelView: View {
             )
             .toggleStyle(.switch)
             .controlSize(.small)
-            .font(.caption)
+            .tint(Palette.accent)
+            .font(.ui(.caption))
+            .foregroundStyle(Palette.textSecondary)
         }
-        .padding(.horizontal, 10)
-        .padding(.vertical, 8)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
+
+    // MARK: - 操作
 
     private var actions: some View {
-        Button {
-            viewModel.cleanAppsNow()
-        } label: {
-            Label(localizer.t("menu.releaseNow"), systemImage: "sparkles")
-                .frame(maxWidth: .infinity)
-        }
-        .buttonStyle(.borderedProminent)
-        .tint(Palette.brand)
-        .controlSize(.large)
-        .help(localizer.t("overview.cleanNowHint"))
-    }
+        VStack(spacing: 10) {
+            CleanNowButton(viewModel: viewModel, localizer: localizer, fillsWidth: true)
 
-    private var footer: some View {
-        HStack {
-            Button(updateTitle) {
-                viewModel.checkForUpdates()
+            HStack {
+                Button(updateTitle) {
+                    viewModel.checkForUpdates()
+                }
+                .disabled(state.isCheckingForUpdates || state.isInstallingUpdate)
+
+                Spacer()
+
+                Button(localizer.t("menu.quit")) {
+                    viewModel.quit()
+                }
+                .keyboardShortcut("q")
             }
-            .disabled(state.isCheckingForUpdates || state.isInstallingUpdate)
-
-            Spacer()
-
-            Button(localizer.t("menu.quit")) {
-                viewModel.quit()
-            }
-            .keyboardShortcut("q")
+            .buttonStyle(TextButtonStyle())
         }
-        .buttonStyle(.plain)
-        .font(.caption)
-        .foregroundStyle(.secondary)
     }
 
     private var updateTitle: String {
@@ -169,39 +225,27 @@ struct MenuBarPanelView: View {
     }
 }
 
-private struct PanelMetric: View {
-    let metric: MemoryMetric
+private struct PanelSectionTitle<Trailing: View>: View {
+    let title: String
+    @ViewBuilder var trailing: () -> Trailing
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 6) {
-            HStack(spacing: 5) {
-                Image(systemName: metric.systemImage)
-                    .font(.system(size: 10, weight: .semibold))
-                    .foregroundStyle(metric.color)
-                Text(metric.title)
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-            }
-            HStack(alignment: .firstTextBaseline, spacing: 3) {
-                Text(metric.value)
-                    .font(.system(size: 17, weight: .semibold, design: .rounded))
-                    .lineLimit(1)
-                    .minimumScaleFactor(0.8)
-                Text("/ \(metric.total)")
-                    .font(.caption)
-                    .foregroundStyle(.secondary)
-                    .lineLimit(1)
-            }
-            MeterBar(progress: metric.progress, color: metric.color, height: 5)
+        HStack(spacing: 8) {
+            Text(title)
+                .font(.ui(.caption, .semibold))
+                .foregroundStyle(Palette.textSecondary)
+            Spacer(minLength: 0)
+            trailing()
         }
-        .padding(12)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .background(Color.primary.opacity(0.05), in: RoundedRectangle(cornerRadius: 10, style: .continuous))
     }
 }
 
 private struct PanelAppRow: View {
+    /// 悬停底色比内容左右各宽出的距离。
+    static let inset: CGFloat = 6
+
     let app: DashboardApp
+    let maxMemoryBytes: UInt64
     let localizer: Localizer
     let action: () -> Void
 
@@ -209,56 +253,45 @@ private struct PanelAppRow: View {
 
     var body: some View {
         Button(action: action) {
-            HStack(spacing: 8) {
-                AppIconView(bundleID: app.bundleID, pid: app.pid, size: 20)
-                Text(app.displayName)
-                    .font(.callout)
-                    .lineLimit(1)
-                if app.status == .cleanable || app.status == .protected {
-                    Image(systemName: app.status.systemImage)
-                        .font(.system(size: 10, weight: .semibold))
-                        .foregroundStyle(app.status.color)
-                        .help(app.status.title(localizer))
+            HStack(alignment: .top, spacing: 8) {
+                AppIconView(bundleID: app.bundleID, pid: app.pid, size: 16)
+                VStack(spacing: 4) {
+                    title
+                    MeterBar(
+                        progress: maxMemoryBytes > 0 ? Double(app.memoryBytes) / Double(maxMemoryBytes) : 0,
+                        color: Palette.accent
+                    )
                 }
-                Spacer(minLength: 8)
-                Text(ByteFormatter.memory(app.memoryBytes))
-                    .font(.system(.callout, design: .rounded))
-                    .foregroundStyle(.secondary)
-                    .monospacedDigit()
             }
-            .padding(.horizontal, 6)
+            .padding(.horizontal, Self.inset)
             .padding(.vertical, 4)
             .background(
-                RoundedRectangle(cornerRadius: 6, style: .continuous)
-                    .fill(isHovered ? Color.primary.opacity(0.07) : .clear)
+                isHovered ? Palette.hover : .clear,
+                in: RoundedRectangle(cornerRadius: Radius.control, style: .continuous)
             )
             .contentShape(Rectangle())
         }
         .buttonStyle(.plain)
         .onHover { isHovered = $0 }
     }
-}
 
-private struct PanelIconButton: View {
-    let systemImage: String
-    let help: String
-    let action: () -> Void
-
-    @State private var isHovered = false
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: systemImage)
-                .font(.system(size: 13, weight: .medium))
-                .foregroundStyle(.secondary)
-                .frame(width: 26, height: 26)
-                .background(
-                    Circle().fill(isHovered ? Color.primary.opacity(0.08) : .clear)
-                )
-                .contentShape(Circle())
+    private var title: some View {
+        HStack(spacing: 6) {
+            Text(app.displayName)
+                .font(.ui(.caption, .semibold))
+                .foregroundStyle(Palette.textPrimary)
+                .lineLimit(1)
+            if app.status == .cleanable || app.status == .protected {
+                Image(systemName: app.status.systemImage)
+                    .font(.system(size: 10, weight: .semibold))
+                    .foregroundStyle(app.status.tone.mark)
+                    .help(app.status.title(localizer))
+            }
+            Spacer(minLength: 8)
+            Text(ByteFormatter.memory(app.memoryBytes))
+                .font(.ui(.caption, .medium))
+                .foregroundStyle(Palette.textSecondary)
+                .monospacedDigit()
         }
-        .buttonStyle(.plain)
-        .help(help)
-        .onHover { isHovered = $0 }
     }
 }

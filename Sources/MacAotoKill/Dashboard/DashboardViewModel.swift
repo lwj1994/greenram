@@ -48,6 +48,8 @@ struct FrontmostAppInfo: Equatable {
 
 struct DashboardState: Equatable {
     var memory: SystemMemorySnapshot
+    /// 最近一段时间的内存采样，按时间升序。
+    var memoryHistory: [SystemMemorySnapshot] = []
     /// RAM / Swap 阈值超限。
     var isExceeded: Bool
     /// macOS 内存压力 critical，和阈值超限一起构成普通 App 的系统级 gate。

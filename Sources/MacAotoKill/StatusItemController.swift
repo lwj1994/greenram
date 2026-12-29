@@ -1,17 +1,18 @@
 import AppKit
 import SwiftUI
 
-/// 菜单栏叶子图标，点击弹出 SwiftUI 面板。
+/// 菜单栏叶子图标，点击在图标下方弹出 SwiftUI 面板。
 @MainActor
-final class StatusItemController: NSObject, NSPopoverDelegate {
+final class StatusItemController: NSObject, NSWindowDelegate {
     private let statusItem = NSStatusBar.system.statusItem(withLength: NSStatusItem.squareLength)
-    private let popover = NSPopover()
+    private let panel: StatusPanel
     private let onWillShow: () -> Void
     private let onVisibilityChange: () -> Void
     private var isExceeded: Bool?
+    private var outsideClickMonitor: Any?
 
-    var isPopoverShown: Bool {
-        popover.isShown
+    var isPanelShown: Bool {
+        panel.isVisible
     }
 
     init<Content: View>(
@@ -21,18 +22,17 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
     ) {
         self.onWillShow = onWillShow
         self.onVisibilityChange = onVisibilityChange
-        super.init()
-
         let hostingController = NSHostingController(rootView: content)
         hostingController.sizingOptions = .preferredContentSize
-        popover.contentViewController = hostingController
-        popover.behavior = .transient
-        popover.animates = true
-        popover.delegate = self
+        panel = StatusPanel(contentViewController: hostingController)
+        super.init()
+
+        panel.delegate = self
+        panel.onCancel = { [weak self] in self?.closePanel() }
 
         statusItem.button?.imagePosition = .imageOnly
         statusItem.button?.target = self
-        statusItem.button?.action = #selector(togglePopover(_:))
+        statusItem.button?.action = #selector(togglePanel(_:))
         statusItem.button?.sendAction(on: [.leftMouseUp, .rightMouseUp])
     }
 
@@ -54,28 +54,94 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
         button.toolTip = toolTip
     }
 
-    func closePopover() {
-        guard popover.isShown else { return }
-        popover.performClose(nil)
-    }
-
-    @objc private func togglePopover(_ sender: Any?) {
-        if popover.isShown {
-            popover.performClose(sender)
-            return
+    func closePanel() {
+        guard panel.isVisible else { return }
+        if let outsideClickMonitor {
+            NSEvent.removeMonitor(outsideClickMonitor)
+            self.outsideClickMonitor = nil
         }
-        guard let button = statusItem.button else { return }
+        panel.orderOut(nil)
+        onVisibilityChange()
+    }
+
+    @objc private func togglePanel(_ sender: Any?) {
+        if panel.isVisible {
+            closePanel()
+        } else {
+            showPanel()
+        }
+    }
+
+    private func showPanel() {
         onWillShow()
-        NSApp.activate(ignoringOtherApps: true)
-        popover.show(relativeTo: button.bounds, of: button, preferredEdge: .minY)
-        popover.contentViewController?.view.window?.makeKey()
-    }
-
-    func popoverDidShow(_ notification: Notification) {
+        pinPanelBelowStatusItem()
+        panel.makeKeyAndOrderFront(nil)
+        outsideClickMonitor = NSEvent.addGlobalMonitorForEvents(
+            matching: [.leftMouseDown, .rightMouseDown, .otherMouseDown]
+        ) { [weak self] _ in
+            self?.closeUnlessClickingStatusItem()
+        }
         onVisibilityChange()
     }
 
-    func popoverDidClose(_ notification: Notification) {
-        onVisibilityChange()
+    /// 点叶子图标本身由 togglePanel 处理。按下时就关掉的话，松开又会重新打开。
+    private func closeUnlessClickingStatusItem() {
+        let isClickingStatusItem = NSEvent.pressedMouseButtons != 0
+            && (statusItemFrame?.contains(NSEvent.mouseLocation) ?? false)
+        if !isClickingStatusItem {
+            closePanel()
+        }
+    }
+
+    private var statusItemFrame: NSRect? {
+        guard let button = statusItem.button, let window = button.window else { return nil }
+        return window.convertToScreen(button.convert(button.bounds, to: nil))
+    }
+
+    /// 面板水平居中对齐图标，不超出屏幕左右边缘。
+    private func pinPanelBelowStatusItem() {
+        guard let itemFrame = statusItemFrame, let screen = statusItem.button?.window?.screen ?? NSScreen.main else { return }
+        let margin: CGFloat = 8
+        let maxX = screen.visibleFrame.maxX - margin - panel.frame.width
+        let x = max(min(itemFrame.midX - panel.frame.width / 2, maxX), screen.visibleFrame.minX + margin)
+        panel.setFrameTopLeftPoint(NSPoint(x: x, y: itemFrame.minY - 4))
+    }
+
+    func windowDidResignKey(_ notification: Notification) {
+        closeUnlessClickingStatusItem()
+    }
+
+    /// 内容高度变化时保持顶边贴着菜单栏。
+    func windowDidResize(_ notification: Notification) {
+        guard panel.isVisible else { return }
+        pinPanelBelowStatusItem()
+    }
+}
+
+/// 无边框浮窗，圆角和底色由内容自己画。
+/// 能接收点击和按键，但不激活 GreenRAM，所以打开面板不会把用户正在用的 App 挤到后台。
+private final class StatusPanel: NSPanel {
+    var onCancel: () -> Void = {}
+
+    init(contentViewController: NSViewController) {
+        super.init(contentRect: .zero, styleMask: [.borderless, .nonactivatingPanel], backing: .buffered, defer: false)
+        self.contentViewController = contentViewController
+        isOpaque = false
+        backgroundColor = .clear
+        hasShadow = true
+        level = .statusBar
+        hidesOnDeactivate = false
+        allowsToolTipsWhenApplicationIsInactive = true
+        collectionBehavior = [.moveToActiveSpace, .fullScreenAuxiliary, .transient, .ignoresCycle]
+        animationBehavior = .utilityWindow
+    }
+
+    override var canBecomeKey: Bool {
+        true
+    }
+
+    /// Esc。
+    override func cancelOperation(_ sender: Any?) {
+        onCancel()
     }
 }

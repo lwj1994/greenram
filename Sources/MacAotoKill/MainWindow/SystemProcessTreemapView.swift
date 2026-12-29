@@ -119,23 +119,15 @@ private struct SystemProcessTileView: View {
         size.width >= 150 && size.height >= 104
     }
 
-    private var fill: Color {
-        guard let process = tile.process else {
-            return Palette.neutralFill.opacity(isHovered ? 1.6 : 1)
-        }
-        if isSuspectedLeak {
-            return Palette.critical.opacity(isHovered ? 0.32 : 0.22)
-        }
-        if process.entry.userID == getuid() {
-            return Palette.appMemory.opacity(isHovered ? 0.26 : 0.16)
-        }
-        return Color.primary.opacity(isHovered ? 0.12 : 0.07)
+    private var tone: Tone {
+        guard let process = tile.process else { return .neutral }
+        if isSuspectedLeak { return .critical }
+        return process.entry.userID == getuid() ? .accent : .neutral
     }
 
     var body: some View {
         ZStack(alignment: .topLeading) {
-            RoundedRectangle(cornerRadius: 6, style: .continuous)
-                .fill(fill)
+            TreemapTileBackground(tone: tone, isHovered: isHovered)
 
             if size.width >= 64 && size.height >= 42 {
                 labels
@@ -151,17 +143,18 @@ private struct SystemProcessTileView: View {
                 if size.width >= 96 {
                     Image(systemName: tile.process == nil ? "square.grid.2x2" : (tile.process?.isRoot == true ? "lock.fill" : "gearshape.fill"))
                         .font(.system(size: isLarge ? 12 : 10, weight: .semibold))
-                        .foregroundStyle(.secondary)
+                        .foregroundStyle(Palette.textSecondary)
                 }
                 Text(tile.process?.name ?? localizer.t("treemap.otherProcesses", tile.otherProcessCount))
-                    .font(.system(size: isLarge ? 13 : 11, weight: .semibold))
+                    .font(.system(size: isLarge ? 14 : 12, weight: .semibold))
+                    .foregroundStyle(Palette.textPrimary)
                     .lineLimit(1)
                     .truncationMode(.middle)
             }
 
             Text(ByteFormatter.memory(tile.memoryBytes))
-                .font(.system(size: isLarge ? 12 : 10.5, weight: .medium, design: .rounded))
-                .foregroundStyle(.secondary)
+                .font(.system(size: isLarge ? 12 : 11, weight: .medium))
+                .foregroundStyle(Palette.textSecondary)
                 .monospacedDigit()
                 .lineLimit(1)
 
@@ -170,7 +163,7 @@ private struct SystemProcessTileView: View {
                 StatusBadge(
                     title: localizer.t("systemProcesses.suspectedLeak"),
                     systemImage: "exclamationmark.triangle.fill",
-                    color: Palette.critical
+                    tone: .critical
                 )
             }
         }
@@ -181,21 +174,11 @@ struct SystemProcessTreemapLegend: View {
     let localizer: Localizer
 
     var body: some View {
-        HStack(spacing: 14) {
-            item(localizer.t("systemProcesses.suspectedLeak"), color: Palette.critical)
-            item(localizer.t("systemProcesses.currentUser"), color: Palette.appMemory)
-            item(localizer.t("systemProcesses.otherUsers"), color: Color.primary.opacity(0.18))
+        HStack(spacing: 12) {
+            LegendItem(title: localizer.t("systemProcesses.suspectedLeak"), color: Tone.critical.mark)
+            LegendItem(title: localizer.t("systemProcesses.currentUser"), color: Tone.accent.mark)
+            LegendItem(title: localizer.t("systemProcesses.otherUsers"), color: Tone.neutral.mark)
         }
-    }
-
-    private func item(_ title: String, color: Color) -> some View {
-        HStack(spacing: 5) {
-            RoundedRectangle(cornerRadius: 2, style: .continuous)
-                .fill(color)
-                .frame(width: 10, height: 10)
-            Text(title)
-                .font(.caption)
-                .foregroundStyle(.secondary)
-        }
+        .fixedSize()
     }
 }

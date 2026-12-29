@@ -7,6 +7,7 @@ public enum ByteFormatter {
         formatter.countStyle = .memory
         formatter.includesUnit = true
         formatter.includesCount = true
+        formatter.allowsNonnumericFormatting = false
         return formatter.string(fromByteCount: Int64(bytes))
     }
 }

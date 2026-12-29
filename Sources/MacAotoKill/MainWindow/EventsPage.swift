@@ -29,46 +29,34 @@ struct EventsPage: View {
     }
 
     var body: some View {
-        ScrollView {
-            VStack(alignment: .leading, spacing: 20) {
-                PageHeader(
-                    title: localizer.t("menu.recentEvents"),
-                    subtitle: localizer.t("settings.logRetentionHint")
-                ) {
-                    Button {
-                        viewModel.exportLogs()
-                    } label: {
-                        Label(localizer.t("settings.exportLogs"), systemImage: "square.and.arrow.up")
-                    }
-                }
+        PageScaffold(title: localizer.t("menu.recentEvents")) {
+            Button {
+                viewModel.exportLogs()
+            } label: {
+                Label(localizer.t("settings.exportLogs"), systemImage: "square.and.arrow.up")
+            }
+            .buttonStyle(CapsuleButtonStyle())
+        } content: {
+            InfoBanner(text: localizer.t("settings.logRetentionHint"))
 
-                if viewModel.state.events.isEmpty {
-                    Text(localizer.t("menu.noEvents"))
-                        .foregroundStyle(.secondary)
-                        .frame(maxWidth: .infinity)
-                        .padding(.vertical, 60)
-                } else {
-                    ForEach(days, id: \.day) { group in
-                        VStack(alignment: .leading, spacing: 8) {
-                            Text(dayTitle(group.day))
-                                .font(.headline)
-                                .foregroundStyle(.secondary)
+            if viewModel.state.events.isEmpty {
+                EmptyPlaceholder(systemImage: "clock.arrow.circlepath", title: localizer.t("menu.noEvents"))
+            } else {
+                ForEach(days, id: \.day) { group in
+                    SectionLabel(title: dayTitle(group.day))
+                        .padding(.top, 4)
 
-                            LazyVStack(alignment: .leading, spacing: 0) {
-                                ForEach(Array(group.entries.enumerated()), id: \.offset) { index, entry in
-                                    if index > 0 {
-                                        Divider()
-                                    }
-                                    EventRow(entry: entry)
-                                }
+                    LazyVStack(alignment: .leading, spacing: 0) {
+                        ForEach(Array(group.entries.enumerated()), id: \.offset) { index, entry in
+                            if index > 0 {
+                                Hairline()
                             }
-                            .card(padding: 0)
+                            EventRow(entry: entry)
                         }
                     }
+                    .card(padding: 0)
                 }
             }
-            .padding(.horizontal, 28)
-            .padding(.vertical, 24)
         }
     }
 
@@ -92,18 +80,19 @@ private struct EventRow: View {
     }()
 
     var body: some View {
-        HStack(alignment: .firstTextBaseline, spacing: 14) {
+        HStack(alignment: .firstTextBaseline, spacing: 16) {
             Text(Self.timeFormatter.string(from: entry.date))
-                .font(.system(.caption, design: .monospaced))
-                .foregroundStyle(.secondary)
-                .frame(width: 62, alignment: .leading)
+                .font(.ui(.caption))
+                .monospacedDigit()
+                .foregroundStyle(Palette.textTertiary)
             Text(entry.message)
-                .font(.callout)
+                .font(.ui(.body))
+                .foregroundStyle(Palette.textPrimary)
                 .textSelection(.enabled)
                 .fixedSize(horizontal: false, vertical: true)
             Spacer(minLength: 0)
         }
-        .padding(.horizontal, 14)
-        .padding(.vertical, 9)
+        .padding(.horizontal, 16)
+        .padding(.vertical, 10)
     }
 }
