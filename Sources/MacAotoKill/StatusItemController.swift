@@ -41,7 +41,17 @@ final class StatusItemController: NSObject, NSPopoverDelegate {
             self.isExceeded = isExceeded
             statusItem.button?.image = LeafGlyph.statusImage(isExceeded: isExceeded)
         }
-        statusItem.button?.toolTip = toolTip
+        updateToolTip(toolTip)
+    }
+
+    /// 系统偶尔漏发鼠标离开事件，提示会留在屏幕上；此时直接重设文案，提示会跳到鼠标旁重新弹出。
+    /// 先清空再设置可以收起残留的提示。鼠标停在图标上且文案没变时不动，避免打断正常查看。
+    private func updateToolTip(_ toolTip: String) {
+        guard let button = statusItem.button else { return }
+        let isHovering = button.window?.frame.contains(NSEvent.mouseLocation) ?? false
+        if isHovering, button.toolTip == toolTip { return }
+        button.toolTip = nil
+        button.toolTip = toolTip
     }
 
     func closePopover() {
